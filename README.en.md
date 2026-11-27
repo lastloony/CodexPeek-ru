@@ -230,7 +230,7 @@ Installer editions, Windows Apps & Features continues to
 show the installer version until a newer Setup package is installed; after a self-update, use the
 running app's version as the authoritative version.
 
-Install the next release manually to switch from v0.4.9 to the fork's update channel. For a
+Install v0.4.10 manually to switch from v0.4.9 to the fork's update channel. For a
 local source build, pull and rebuild the source or install a release from the fork manually.
 
 If the new data root does not exist, CodexPeek moves an existing
@@ -252,7 +252,7 @@ Use the tray menu to refresh usage, choose a 1/5/10/15/30-minute refresh interva
 It also provides Windows startup, startup view, authentication refresh, automatic authentication refresh, language, and diagnostics settings.
 Choose **Widget: all monitors** or **Widget: primary monitor only** to control multi-monitor placement; the selection is remembered across restarts.
 
-Builds from the current main branch start in Russian with fresh settings. To follow the Windows language, choose **Settings → Language → Automatic** in the tray menu. Supported languages are Korean, English, Spanish, Brazilian Portuguese, Indonesian, Japanese, Hindi, German, French, Vietnamese, Turkish, Arabic, and Russian (Русский).
+Starting with v0.4.10, CodexPeek starts in Russian with fresh settings. To follow the Windows language, choose **Settings → Language → Automatic** in the tray menu. Supported languages are Korean, English, Spanish, Brazilian Portuguese, Indonesian, Japanese, Hindi, German, French, Vietnamese, Turkish, Arabic, and Russian (Русский).
 
 The taskbar widget uses the Windows light/dark system theme for its text and lets the native taskbar material show through its background.
 
