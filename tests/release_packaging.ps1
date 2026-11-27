@@ -64,6 +64,7 @@ Set-Content -LiteralPath $installer -Value "fixture installer" -NoNewline
     $expectedArchiveFiles = @(
         "codex-peek.exe"
         "LICENSE"
+        "README.en.md"
         "README.ko.md"
         "README.md"
         "SECURITY.md"
@@ -98,10 +99,14 @@ Set-Content -LiteralPath $installer -Value "fixture installer" -NoNewline
     }
 
     $installerText = Get-Content -LiteralPath $installerDefinition -Raw
+    if ($installerText -notmatch '(?m)^\[Languages\]\r?\nName: "russian"; MessagesFile: "compiler:Languages\\Russian\.isl"') {
+        throw "Russian must be the first installer language"
+    }
     foreach ($requiredDirective in @(
         "AppMutex=Local\CodexUsageMonitor.SingleInstance.v1"
         "DefaultDirName={localappdata}\Programs\CodexUsageMonitor"
         "PrivilegesRequired=lowest"
+        "LanguageDetectionMethod=none"
         "RegDeleteValue("
         "CurStepChanged"
         "RegQueryStringValue"

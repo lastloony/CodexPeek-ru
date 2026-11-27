@@ -262,7 +262,9 @@ fn profile_settings_preference_write_preserves_newer_profile_catalog() {
 
 #[test]
 fn settings_defaults_match_product_policy() {
-    let settings = Settings::default();
+    let root = test_root("fresh-settings");
+    let settings = SettingsStore::for_root(&root).load().unwrap();
+    assert!(!root.exists());
     assert_eq!(settings.schema_version, 2);
     assert_eq!(settings.usage_profiles.selected(), UsageProfileId::System);
     assert_eq!(settings.refresh_interval_minutes, 5);
@@ -272,7 +274,7 @@ fn settings_defaults_match_product_policy() {
     assert!(!settings.start_with_windows);
     assert_eq!(settings.startup_view, StartupView::Widget);
     assert!(settings.auto_auth_refresh);
-    assert_eq!(settings.language, LanguagePreference::Auto);
+    assert_eq!(settings.language, LanguagePreference::Russian);
     assert_eq!(settings.last_update_check_unix, None);
     assert!(settings.show_remaining_percent);
     assert_eq!(settings.dismissed_update_version, None);

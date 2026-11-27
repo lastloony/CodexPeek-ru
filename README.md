@@ -1,352 +1,145 @@
-# CodexPeek – Codex Usage Monitor for Windows
+# CodexPeek — монитор использования Codex для Windows
 
-**Languages:** [English (default)](README.md) · [Русский](docs/translations/README.ru.md) · [한국어](docs/translations/README.ko.md) · [Español](docs/translations/README.es.md) · [Português (Brasil)](docs/translations/README.pt-BR.md) · [Bahasa Indonesia](docs/translations/README.id.md) · [日本語](docs/translations/README.ja.md) · [हिन्दी](docs/translations/README.hi.md) · [Deutsch](docs/translations/README.de.md) · [Français](docs/translations/README.fr.md) · [Tiếng Việt](docs/translations/README.vi.md) · [Türkçe](docs/translations/README.tr.md) · [العربية](docs/translations/README.ar.md)
+**Документация** · **Русский** · [English](README.en.md) · [한국어](docs/translations/README.ko.md) · [Español](docs/translations/README.es.md) · [Português (Brasil)](docs/translations/README.pt-BR.md) · [Bahasa Indonesia](docs/translations/README.id.md) · [日本語](docs/translations/README.ja.md) · [हिन्दी](docs/translations/README.hi.md) · [Deutsch](docs/translations/README.de.md) · [Français](docs/translations/README.fr.md) · [Tiếng Việt](docs/translations/README.vi.md) · [Türkçe](docs/translations/README.tr.md) · [العربية](docs/translations/README.ar.md)
 
-Codex Usage Monitor is a small native Windows widget for checking your Codex usage at a glance.
-It shows the primary and secondary rate-limit windows in the taskbar, a floating widget, and the system tray.
+CodexPeek показывает, сколько лимита Codex использовано и когда он сбросится.
+Данные видны на панели задач Windows, в плавающем виджете и через значок в трее.
 
-**Русский интерфейс.** Нажмите правой кнопкой мыши на значок CodexPeek в трее и
-выберите **Settings → Language → Русский**. Для выбора языка по настройкам Windows
-используйте **Настройки → Язык → Автоматически**.
+[Скачать русскую сборку для Windows x64](https://github.com/lastloony/CodexPeek-ru/releases/latest)
 
-![Codex Usage Monitor taskbar widget](docs/images/taskbar-widget-en.png)
+![Виджет CodexPeek на панели задач](docs/images/taskbar-widget-en.png)
 
-![Codex Usage Monitor context menu and profile selection](docs/images/context-menu-en.png)
+![Контекстное меню CodexPeek и выбор профиля](docs/images/context-menu-en.png)
 
-## Highlights
+## Возможности
 
-- Shows primary and secondary Codex usage windows, including reset times.
-- Shows up to 14 days of daily token usage as vertical bars when you hover the widget.
-  Dates follow their bars; zero-token days show only the baseline.
-- Estimates when each window may be exhausted from recent successful observations and shows the
-  estimate in the usage details and taskbar tooltip.
-- Keeps update checks inside the app: current, failed, and available-release results are shown in
-  an owned dialog, and a newer release opens only after confirmation.
-- Opens the Codex browser authorization flow reliably, including when the default account is
-  logged out.
-- Uses the installed Codex CLI's `app-server` interface instead of parsing authentication files.
-- Lets you manually choose among as many as eight isolated usage profiles.
-- Supports showing the widget on every taskbar or only on the primary monitor.
-- Falls back safely to a floating widget and tray icon when taskbar attachment is unavailable.
-- Shows each usage window's percentage, progress bar, and reset time together in a compact
-  400-DIP hover panel, followed by usage pace, forecasts, and the daily token chart.
-  The right-click menu and profile manager use system fonts, blue selection and action cues,
-  and separate usage-status colors.
-  Native menu keyboard/submenu behavior and the standard accessibility fallback remain available.
-- Supports manual refresh, automatic refresh intervals, Windows startup, diagnostics, and localized UI.
-- Checks for a newer release after startup and can apply a checksum-verified self-update in place.
+- Основной и дополнительный периоды лимита с фактической длительностью, процентами и временем сброса.
+- Два режима отображения процентов — **Использовано** и **Осталось**.
+- Сведения о темпе расхода, прогноз исчерпания лимита и график расхода токенов за последние 14 дней, если Codex CLI передаёт эти данные.
+- До восьми профилей использования, включая учётную запись Codex по умолчанию.
+- Виджет на всех мониторах или на основном. Если панель задач недоступна, остаются плавающий виджет и значок в трее.
+- Ручное обновление, выбор интервала, запуск вместе с Windows и встроенная диагностика.
 
-### Release note: local usage forecasts
+## Требования
 
-The monitor now keeps a small local history of successful usage observations so it can estimate
-the exhaustion time for each profile and rate-limit window. The estimate is rounded to useful
-time units, is never uploaded or synchronized, and is only an approximation; it does not promise
-or change OpenAI's actual limit policy. Forecasting is enabled by default. Use the tray menu's
-**Usage forecasting** submenu to disable it or choose **Clear usage forecast history**. The clear
-action removes all stored samples; deleting a managed profile removes that profile's samples.
+- Windows 10 или Windows 11, x64.
+- [Codex CLI](https://github.com/openai/codex) с поддержкой RPC `account/read` и `account/rateLimits/read`. Для получения лимитов войдите в Codex CLI.
 
-The widget's upper-left dot summarizes the displayed window's current usage pace: green means
-comfortable, amber means moderate, and red means the current pace may exhaust the limit before
-reset. Hover details explain the rating using recent observation time, usage increase, and
-approximate hourly rate. Loading or unavailable measurements use gray; a refresh error keeps the
-red exclamation mark.
-
-### Release note: Windows integration fixes
-
-CodexPeek 0.3.6 fixes two Windows-specific issues. Update checks now initialize the configured
-native TLS provider and keep network failures in the normal localized error path instead of
-terminating the app. Browser sign-in now initializes COM on the shell worker before opening the
-authorization page, so the default account can start the normal login flow even when it is not
-currently signed in.
-
-## How it works
-
-The monitor starts `codex app-server --stdio` as a local child process and exchanges JSONL messages over standard input and output.
-The installed Codex CLI handles its own authentication and may contact OpenAI under its existing configuration and network policy.
-
-The monitor requests only the signed-in state and usage windows needed for display.
-It does not start a Codex task or call `codex exec`.
-
-## Usage profiles
-
-The non-removable **Default Codex account** system profile uses the Codex home inherited when
-CodexPeek starts, or the CLI default when `CODEX_HOME` is not set. You can add managed
-profiles, each with a separate Codex home under
-`%APPDATA%\CodexPeek\profiles`. The limit is eight profiles in total, including
-the system profile.
-
-Profile labels are names you provide. The profile manager shows the login email returned by
-Codex CLI's `account/read` below each profile name. Email stays in memory only and is never
-written to settings, history, or logs. Missing, stale, or failed account information shows `—`;
-login and logout clear the previous email until a successful usage refresh. Confirm the intended
-ChatGPT account in the browser when signing in. Selecting a profile changes only the usage that
-CodexPeek polls and displays. It
-does not change sign-in for terminals, IDEs, the Codex app, WSL, Remote SSH, or Dev
-Containers.
-
-Selection is always manual. CodexPeek does not rotate profiles automatically, select one
-from its remaining limit, or route Codex work through a profile. Deleting a managed
-profile permanently removes its local profile data, including the separate CLI
-credentials stored there; check the confirmation carefully.
-
-See [Account and credential storage](docs/ACCOUNT_STORAGE.md) for the exact on-disk layout,
-legacy-path migration rules, deletion behavior, and security limitations.
-
-### Profile manager
-
-You may rename the system profile, but you cannot log it out or delete it. A custom
-system-profile label changes only what CodexPeek displays; it is not an account identity.
-Only the profile manager marks that profile as the default account.
-
-The **Usage profiles** tray submenu lets you select a profile and open **Manage usage
-profiles**; it has no add command. Add profiles only with the `+` below the manager list.
-There is no bottom Close or Add button: use the window `X` or Escape to close the manager.
-
-## Requirements
-
-- Windows 10 or Windows 11, x64.
-- A signed-in [Codex CLI](https://github.com/openai/codex) with support for `account/read` and `account/rateLimits/read`.
-
-## Download and run
-
-First verify that Codex CLI is installed and signed in:
+Проверьте версию CLI и состояние входа.
 
 ```powershell
 codex --version
 codex login status
 ```
 
-### Installer (recommended)
+## Установка и запуск
 
-1. Download `CodexPeek-Setup-v<version>-x64.exe` from the
-   [latest GitHub Release](https://github.com/lch5518/CodexPeek/releases/latest).
-2. Run setup and follow the prompts. Administrator access is not required.
-3. Start **Codex Usage Monitor** from the Start Menu.
+Откройте [последний релиз CodexPeek-ru](https://github.com/lastloony/CodexPeek-ru/releases/latest). В разделе **Assets** доступны установщик, переносной ZIP, отдельный EXE и контрольные суммы.
 
-### Portable
+| Вариант | Файл | Как запустить |
+| --- | --- | --- |
+| Установщик | `CodexPeek-Setup-v<версия>-x64.exe` | Запустите установщик от текущего пользователя. Затем откройте **Codex Usage Monitor** из меню «Пуск». |
+| Portable | `codex-peek-v<версия>-windows-x86_64-portable.zip` | Распакуйте архив целиком в папку с правом записи и откройте `codex-peek.exe`. |
+| Отдельный EXE | `codex-peek-v<версия>-windows-x86_64.exe` | Запустите скачанный файл из папки с правом записи. |
 
-1. Download `codex-peek-v<version>-windows-x86_64-portable.zip` from the
-   latest release.
-2. Extract the ZIP completely to a writable folder.
-3. Run `codex-peek.exe` from the extracted folder.
+Мастер установки из текущей ветки `main` предлагает русский при первой установке. На экране выбора доступны русский, английский и корейский.
 
-### Build from source
-
-This option requires Rust 1.85 or later, Visual Studio 2022 C++ Build Tools, and a
-Windows SDK. It runs the app from the cloned repository and does not create a Start
-Menu shortcut or an uninstaller.
+Для сверки файла скачайте `SHA256SUMS.txt` и сравните SHA-256 с записью для его точного имени. Пример для установщика v0.4.9.
 
 ```powershell
-git clone https://github.com/lch5518/CodexPeek.git
-Set-Location .\CodexPeek
-.\scripts\build-release.ps1
+Get-FileHash -Algorithm SHA256 .\CodexPeek-Setup-v0.4.9-x64.exe
+```
+
+Перед переходом между установленной и переносной версиями закройте CodexPeek через трей. Обе версии используют общие настройки в `%APPDATA%\CodexPeek\settings.json`. В сборках этого форка встроенное автообновление отключено. Новые версии доступны в [релизах форка](https://github.com/lastloony/CodexPeek-ru/releases).
+
+При первом запуске CodexPeek может перенести данные из старой папки `%APPDATA%\CodexUsageMonitor` в `%APPDATA%\CodexPeek`. Если существуют обе папки, приложение использует `%APPDATA%\CodexPeek`.
+
+## Русский язык и настройки
+
+В сборках из текущей ветки `main` CodexPeek с новыми настройками запускается на русском. Чтобы переключить уже установленное приложение, щёлкните правой кнопкой мыши на значке в трее и выберите **Settings → Language → Русский**. Выбор сохраняется после перезапуска. **Настройки → Язык → Автоматически** возвращает выбор по языку Windows.
+
+В контекстном меню доступны основные настройки.
+
+- В меню **Обновление** можно выбрать 1, 5, 10, 15 или 30 минут. Пункт **Обновить сейчас** запрашивает данные сразу.
+- **Настройки → Показывать остаток лимита** переключает виджет на доступную долю. Пункт **Показывать расход лимита** возвращает израсходованную долю.
+- **Настройки → Размещение виджета** управляет выводом на всех мониторах или только на основном.
+- **Настройки → Вид при запуске** позволяет показывать виджет или только значок в трее. Пункт **Запускать вместе с Windows** включает автозапуск.
+- Версия запущенного приложения отображается в верхней строке меню, например `CodexPeek v0.4.9`.
+
+Виджет следует светлой или тёмной теме Windows. При временном сбое запроса он сохраняет последние полученные значения и повторяет запрос с увеличивающейся задержкой.
+
+## Прогноз расхода
+
+Наведите указатель на виджет, чтобы увидеть проценты, время сброса, темп расхода, прогноз и дневной график токенов. Зелёная точка обозначает низкий расход, жёлтая — умеренный, красная предупреждает о риске исчерпания лимита до сброса. Во время загрузки точка серая, при ошибке обновления отображается красный восклицательный знак.
+
+CodexPeek строит приближённый прогноз по недавним успешным измерениям для одного профиля, периода и цикла сброса. Пока данных мало, в сведениях о лимите отображается состояние сбора данных. Откройте **Настройки → Прогноз расхода**. Пункт **Прогнозировать расход** управляет записью истории и отображением прогноза. Действие **Очистить историю прогнозов** удаляет все сохранённые измерения после подтверждения.
+
+## Профили использования
+
+**Учётная запись Codex по умолчанию** использует `CODEX_HOME` из окружения при запуске или стандартную папку Codex CLI. Для каждого добавленного профиля создаётся отдельная папка в `%APPDATA%\CodexPeek\profiles`. Всего доступно восемь профилей.
+
+- Откройте **Профили использования → Управление профилями** и нажмите **+** под списком, чтобы добавить профиль.
+- При входе выберите нужную учётную запись ChatGPT в браузере. Под именем профиля отображается адрес, полученный от Codex CLI при последнем успешном запросе. Если актуальных сведений нет, отображается `—`.
+- Чтобы сменить отображаемый профиль, выберите его вручную в меню **Профили использования**. Этот выбор управляет запросами и виджетами CodexPeek. Входом в терминале, IDE и приложении Codex управляют их собственные настройки.
+- У системного профиля можно изменить имя. Выход и удаление доступны для добавленных профилей. При подтверждении удаления стираются локальные данные выбранного профиля, включая сохранённые данные входа и историю прогнозов.
+
+Закройте менеджер кнопкой **×** или клавишей **Esc**. Подробнее о данных профилей читайте в [описании хранилища учётных записей](docs/ACCOUNT_STORAGE.md).
+
+## Как работает CodexPeek
+
+CodexPeek запускает локальный процесс `codex app-server --stdio` и обменивается с ним сообщениями JSONL через стандартный ввод и вывод. Codex CLI отвечает за авторизацию и обращение к OpenAI. Монитор запрашивает состояние входа и данные лимитов, необходимые для отображения.
+
+## Хранение данных
+
+| Данные | Где хранятся |
+| --- | --- |
+| Настройки приложения | `%APPDATA%\CodexPeek\settings.json` |
+| Добавленные профили | `%APPDATA%\CodexPeek\profiles` |
+| История прогнозов | `%APPDATA%\CodexPeek\usage-history.json` |
+| Журнал диагностики | `%TEMP%\codex-peek.log` |
+
+Файлы `auth.json` обслуживает Codex CLI. Диагностика CodexPeek проверяет только существование файла. Адрес учётной записи хранится в оперативной памяти для окна управления профилями. В диагностике профилей показываются суммарные результаты.
+
+В историю записываются внутренний идентификатор профиля, тип периода, доля расхода, время сброса, если оно известно, и время замера. История остаётся на компьютере. CodexPeek хранит до 1000 замеров за последние 30 дней для каждого профиля и периода. Повторяющиеся значения и замеры с интервалом меньше пяти минут пропускаются. Настройки и история в `%APPDATA%\CodexPeek` доступны после удаления приложения.
+
+Подробнее о работе с данными читайте в [SECURITY.md](SECURITY.md).
+
+## Диагностика и типичные проблемы
+
+Откройте **Диагностика** в меню трея или запустите `codex-peek.exe --diagnose` из консоли.
+
+| Ситуация | Что сделать |
+| --- | --- |
+| Codex CLI не найден | Выполните `codex --version` и `where.exe codex`. Проверьте, что папка с Codex CLI присутствует в `PATH`. |
+| Установленная версия Codex CLI не поддерживается | Обновите CLI до версии с поддержкой `account/read` и `account/rateLimits/read`. |
+| Требуется вход или истекла авторизация | Выберите **Профили использования → Войти в Codex** в трее. Для добавленного профиля откройте **Управление профилями**, выделите его и нажмите **Войти**. |
+| Виджет отображается на другом мониторе | В меню **Настройки → Размещение виджета** выберите **Все мониторы** или **Только основной монитор**. |
+| Виджета нет на панели задач | Если виджет скрыт, выберите **Настройки → Показать виджет**. При сбое подключения плавающий виджет доступен, пока CodexPeek повторяет попытки разместить его на панели задач. |
+| Данные одного профиля устарели | Выберите нужный профиль и нажмите **Обновить сейчас**. У каждого профиля сохраняются собственные последние данные и состояние повторных попыток. |
+
+## Сборка из исходников
+
+Для сборки нужны Rust с целью `x86_64-pc-windows-msvc`, Visual Studio C++ Build Tools и Windows SDK. В `Cargo.toml` указана минимальная версия Rust 1.85. Сборка форка v0.4.9 проверена на Rust 1.93.1.
+
+```powershell
+git clone https://github.com/lastloony/CodexPeek-ru.git
+Set-Location .\CodexPeek-ru
+cargo build --release --locked
 .\target\release\codex-peek.exe
 ```
 
-In PowerShell, run the script from the repository root. Use `-Clean` for a full rebuild or
-`-Run` to launch the freshly built executable:
+Штатный скрипт `.\scripts\build-release.ps1` поддерживает параметры `-Clean` для полной пересборки и `-Run` для запуска результата. В командной строке Windows можно использовать `scripts\build-release.cmd` с теми же параметрами.
+
+Команды проверки запускаются из корня репозитория.
 
 ```powershell
-.\scripts\build-release.ps1
-.\scripts\build-release.ps1 -Clean -Run
-```
-
-If PowerShell blocks local scripts, invoke it explicitly:
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
-```
-
-From Command Prompt, or by double-clicking from File Explorer, use the `.cmd` wrapper:
-
-```bat
-scripts\build-release.cmd
-scripts\build-release.cmd -Clean -Run
-```
-
-The wrapper builds `target\release\codex-peek.exe`; `-Run` starts that executable after a
-successful build. Close any running CodexPeek instance before using `-Clean`.
-
-To check the build and Codex CLI connection without opening the UI:
-
-```powershell
-.\target\release\codex-peek.exe --diagnose
-```
-
-### Ask Codex to install it
-
-Copy the prompt below into Codex. It prefers the verified Installer and falls back to a
-source build only when compatible Release assets are unavailable.
-
-```text
-Install CodexPeek on this Windows x64 computer and complete the verification for me.
-
-1. Confirm that this is Windows x64, then run `codex --version` and `codex login status`.
-2. Use only the official repository and its Releases:
-   https://github.com/lch5518/CodexPeek
-3. Prefer the latest `CodexPeek-Setup-v<version>-x64.exe`. Download it together with
-   `SHA256SUMS.txt`, find the exact Installer entry in that file, calculate the
-   Installer's SHA-256, and continue only if the hashes match. Do not disable security
-   controls or run a file whose checksum is missing or different.
-4. Install it for the current user without requesting administrator access. Preserve
-   existing CodexPeek settings and do not stop a running app or unrelated process;
-   tell me if I need to close the app myself.
-5. Only if compatible Release assets are unavailable, clone the official repository
-   into a new user-writable directory and run `cargo build --release`. If Git, Rust
-   1.85+, Visual Studio 2022 C++ Build Tools, or a Windows SDK must be installed, first
-   explain exactly what will change and ask for my approval.
-6. Never read or print the contents of `%USERPROFILE%\.codex\auth.json`. Authentication
-   must be handled only through the installed Codex CLI.
-7. After installation or build, run the resulting `codex-peek.exe --diagnose`. If it
-   succeeds, launch CodexPeek.
-8. Report the selected installation method, installed version, executable location,
-   checksum result, and diagnostic result. If anything fails, stop safely and explain
-   the exact blocker without exposing sensitive information.
-```
-
-The Installer and Portable editions use `%APPDATA%\CodexPeek\settings.json`, so
-settings are shared if you switch between them. The installer adds a Start Menu shortcut
-but does not enable Windows startup by default.
-
-The top of the right-click menu shows the running app version, such as `CodexPeek v0.4.8`.
-
-After the app starts—whether launched manually or with Windows—official builds check for a newer
-GitHub Release. While running, they check again every 24 hours and retry failed checks after
-15 minutes, including when the widget is hidden. If one is available, CodexPeek opens normally
-before asking whether to update.
-Choosing **Skip this version** suppresses that prompt for the same release; a later release is
-offered again. Choosing **Update now** downloads the release's raw Windows x64 executable and
-`SHA256SUMS.txt`, verifies the executable's SHA-256, replaces the executable at its current path,
-and restarts CodexPeek. The update does not modify `%APPDATA%\CodexPeek`, so existing settings and
-profiles remain in place. If verification or replacement fails, the existing executable is kept
-and the release can be installed manually.
-
-The helper keeps a rollback copy until the exact relaunched child process has created its tray and
-initial windows. If readiness fails, the helper restores and relaunches the previous executable
-only after that child is confirmed stopped. If termination cannot be confirmed, it preserves the
-backup and performs no rollback or second relaunch. `--startup` launches remain preserved. For
-Installer editions, Windows Apps & Features continues to
-show the installer version until a newer Setup package is installed; after a self-update, use the
-running app's version as the authoritative version.
-
-Executables built locally from source are not marked as official release builds, so in-app
-updates are disabled for them. CodexPeek shows a warning once per app version: replacing a local
-build with an official release would omit locally compiled changes. Pull and rebuild the source,
-or install an official release manually, to update such a build.
-
-If the new data root does not exist, CodexPeek moves an existing
-`%APPDATA%\CodexUsageMonitor` directory to `%APPDATA%\CodexPeek` without opening or copying
-the profile authentication files. If both roots already exist, the new root wins and no
-automatic merge is attempted.
-
-Initial releases, including the raw self-update executable, are not code-signed and may trigger
-Microsoft Defender SmartScreen. The checksum verifies the downloaded bytes against the release
-manifest but is not a substitute for an Authenticode publisher signature. Use only official
-GitHub Releases and verify manually when the automatic check cannot complete.
-
-See the [detailed installation guide (Korean)](docs/INSTALL.md) for hash verification,
-updates, uninstall behavior, diagnostics, and troubleshooting.
-
-## Using the monitor
-
-Use the tray menu to refresh usage, choose a 1/5/10/15/30-minute refresh interval, and show or hide the widget.
-It also provides Windows startup, startup view, authentication refresh, automatic authentication refresh, language, and diagnostics settings.
-Choose **Widget: all monitors** or **Widget: primary monitor only** to control multi-monitor placement; the selection is remembered across restarts.
-
-By default, the UI language follows the Windows locale when it matches a supported language. You can also choose a language manually from the tray menu. Supported languages are Korean, English, Spanish, Brazilian Portuguese, Indonesian, Japanese, Hindi, German, French, Vietnamese, Turkish, Arabic, and Russian (Русский).
-
-The taskbar widget uses the Windows light/dark system theme for its text and lets the native taskbar material show through its background.
-
-Only one usage request runs at a time. Failed requests retry with increasing delays while the last successful values remain visible.
-
-When forecasting is enabled, successful polls are recorded locally in
-`%APPDATA%\CodexPeek\usage-history.json`. The details and taskbar tooltip show a forecast only
-after enough recent data from the same profile, window, and reset cycle is available. New or
-stale data is labelled as collecting or stale rather than presented as a current estimate.
-The hover details include a vertical daily token usage bar chart when the installed Codex
-app-server provides daily buckets, capped at the latest 14 days.
-
-If the taskbar widget cannot be attached after an Explorer restart or taskbar layout change, the tray icon remains available and the monitor retries safely.
-
-## Privacy and security
-
-The monitor never reads or parses the contents of `%USERPROFILE%\.codex\auth.json`.
-Diagnostics check only whether that path exists.
-
-Raw RPC responses are processed only long enough to extract the login type and the displayed rate-limit fields.
-Tokens, account IDs, authentication-file contents, and proxy values are not retained or logged.
-Login email is kept only in memory for the profile manager, redacted in debug output, and never
-written to settings, usage history, or logs.
-
-CodexPeek never reads, parses, or copies any profile's `auth.json`. For a managed profile,
-only the corresponding child `codex app-server` process receives its isolated
-`CODEX_HOME` and the file credential-store override. Windows environment variables, the
-system profile, CLI/IDE configuration, and default authentication files are not changed.
-Diagnostics report aggregate profile counts and result categories only; they do not
-include labels, internal profile IDs, paths, or account details.
-
-Settings are stored in `%APPDATA%\CodexPeek\settings.json`.
-A bounded diagnostic log is stored in `%TEMP%\codex-peek.log`.
-
-Forecast history is a separate local JSON file at
-`%APPDATA%\CodexPeek\usage-history.json`. It contains only the internal profile ID, `Primary` or
-`Secondary`, usage percent, an optional reset timestamp, and the timestamp of a successful
-observation. It does not contain email, account ID, profile label or root path, tokens,
-authentication-file contents, conversation or prompt text, proxy settings, or raw RPC payloads.
-The history is never sent to a server or synchronized. Samples are retained for at most 30 days
-and 1,000 samples per profile/window; repeated values and observations less than five minutes
-apart are skipped to limit disk writes. A corrupt history file is quarantined or reset without
-preventing normal usage display.
-
-The **Usage forecasting** tray setting can disable both recording and display. **Clear usage
-forecast history** asks for confirmation and deletes every stored sample. Removing a managed
-profile also removes its forecast history. Installer and Portable uninstall preserve the entire
-`%APPDATA%\CodexPeek` directory, so history may remain after the application is removed; use the
-tray action before uninstall or delete that file/folder manually when a complete cleanup is
-needed.
-
-For the full data-handling and vulnerability-reporting guidance, see [SECURITY.md](SECURITY.md).
-
-## Troubleshooting
-
-| Problem | What to do |
-| --- | --- |
-| Codex CLI is not found | Run `codex --version` and `where.exe codex`, then ensure Codex CLI is on `PATH`. |
-| The CLI is unsupported | Update Codex CLI. Required RPC support matters more than the displayed version number. |
-| Logged out or authentication expired | Complete the normal login flow in Codex CLI, then choose **Refresh authentication** in the tray menu. On CodexPeek 0.3.6 and later, signing in from the tray opens the browser authorization flow even for the logged-out default account. |
-| A managed usage profile needs login | Open **Usage profiles**, choose the profile, and start login again. Confirm the intended account in the browser. Cancelling leaves the profile available for retry or explicit deletion. |
-| Update check closes or shows no result | Update to CodexPeek 0.3.6 or later, then use **Check for updates** again. The result appears in a single owned dialog; an available release opens only after you confirm. |
-| One profile cannot refresh | Select another profile if needed. Each profile keeps independent last-good usage and retry state, so one failure does not clear the others. |
-| The taskbar widget is on the wrong monitor | Choose **Widget: all monitors** or **Widget: primary monitor only** from the tray menu. |
-| The taskbar widget is missing | Use the floating widget or tray icon, restart Explorer if needed, and select the preferred widget monitor mode. |
-| More detail is needed | Run `--diagnose` or open **Diagnostics** from the tray menu. |
-
-## Development
-
-Source builds require Rust 1.85 or later, Visual Studio 2022 C++ Build Tools, and a
-Windows SDK. Build and validate from the repository root:
-
-```powershell
-git clone https://github.com/lch5518/CodexPeek.git
-Set-Location .\CodexPeek
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -- -D warnings
-cargo test --all-targets
-cargo build --release
+cargo test --all-targets --locked
+cargo clippy --all-targets --all-features --locked -- -D warnings
 ```
 
-Automated checks do not replace the Windows, DPI, multi-monitor, and Explorer recovery scenarios in the [release checklist](docs/RELEASE_CHECKLIST.md).
+Порядок проверки интерфейса и упаковки описан в [чек-листе релиза](docs/RELEASE_CHECKLIST.md).
 
-## ❤️ Support
+## Лицензия и исходный проект
 
-If CodexPeek saves you time, consider supporting its development.
-
-- ⭐ Star this repository
-- ❤️ [Sponsor on GitHub](https://github.com/sponsors/lch5518)
-
-Every sponsorship helps keep the project actively maintained.
-
-## License
-
-This project is available under the [MIT License](LICENSE).
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party notices.
+CodexPeek-ru основан на [lch5518/CodexPeek](https://github.com/lch5518/CodexPeek). Проект распространяется по [лицензии MIT](LICENSE). Сведения о сторонних компонентах перечислены в [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

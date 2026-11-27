@@ -28,6 +28,7 @@ foreach ($requiredFile in @(
     $compilerPath
     $installerScript
     (Join-Path $repositoryRoot "README.md")
+    (Join-Path $repositoryRoot "README.en.md")
     # 한국어 README는 docs/translations에 있지만 아카이브에는 README.ko.md로 포함됨
     (Join-Path $repositoryRoot "docs/translations/README.ko.md")
     (Join-Path $repositoryRoot "LICENSE")
@@ -65,6 +66,7 @@ try {
     # Source: 리포지토리 루트 기준 원본 경로, Name: 아카이브에 포함될 파일명(릴리스 계약)
     $releaseDocuments = @(
         @{ Source = "README.md";                      Name = "README.md" }
+        @{ Source = "README.en.md";                   Name = "README.en.md" }
         @{ Source = "docs/translations/README.ko.md"; Name = "README.ko.md" }
         @{ Source = "LICENSE";                        Name = "LICENSE" }
         @{ Source = "SECURITY.md";                    Name = "SECURITY.md" }

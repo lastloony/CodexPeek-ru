@@ -63,6 +63,7 @@ The portable ZIP contains:
 ```text
 codex-peek.exe
 LICENSE
+README.en.md
 README.ko.md
 README.md
 SECURITY.md

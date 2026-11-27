@@ -1,6 +1,6 @@
 # CodexPeek – Codex Usage Monitor for Windows
 
-**Languages:** [English (default)](../../README.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md) · [हिन्दी](README.hi.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Tiếng Việt](README.vi.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
+**Languages:** [Русский](../../README.md) · [English](../../README.en.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Português (Brasil)](README.pt-BR.md) · [Bahasa Indonesia](README.id.md) · [日本語](README.ja.md) · [हिन्दी](README.hi.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Tiếng Việt](README.vi.md) · [Türkçe](README.tr.md) · [العربية](README.ar.md)
 
 Codex Usage Monitor एक छोटा मूल Windows विजेट है, जिससे आप अपना Codex उपयोग एक नज़र में देख सकते हैं।
 यह प्राथमिक और द्वितीयक दर-सीमा अवधियां टास्कबार, तैरते विजेट और सिस्टम ट्रे में दिखाता है।

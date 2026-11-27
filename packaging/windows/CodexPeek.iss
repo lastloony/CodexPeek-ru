@@ -29,6 +29,7 @@ Compression=lzma2/max
 DefaultDirName={localappdata}\Programs\CodexUsageMonitor
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+LanguageDetectionMethod=none
 LicenseFile=LICENSE
 MinVersion=10.0
 OutputBaseFilename=CodexPeek-Setup-v{#AppVersion}-x64
@@ -44,12 +45,14 @@ VersionInfoVersion={#AppVersion}
 WizardStyle=modern
 
 [Languages]
+Name: "russian"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExeName}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "README.en.md"; DestDir: "{app}"; Flags: ignoreversion
 ; 한국어 README는 docs/translations에 위치하며 설치 시 파일명은 README.ko.md로 유지
 Source: "docs/translations/README.ko.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion

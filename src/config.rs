@@ -122,7 +122,7 @@ pub struct Settings {
     /// 자동 인증 갱신 허용 여부입니다.
     pub auto_auth_refresh: bool,
     /// 사용자 언어 선택입니다.
-    #[serde(default = "default_language_preference")]
+    #[serde(default = "saved_language_fallback")]
     pub language: LanguagePreference,
     /// 마지막 업데이트 확인의 UNIX 초입니다.
     pub last_update_check_unix: Option<u64>,
@@ -163,7 +163,7 @@ struct LegacySettingsV1 {
     start_with_windows: bool,
     startup_view: StartupView,
     auto_auth_refresh: bool,
-    #[serde(default = "default_language_preference")]
+    #[serde(default = "saved_language_fallback")]
     language: LanguagePreference,
     last_update_check_unix: Option<u64>,
     #[serde(default = "default_show_remaining_percent")]
@@ -192,7 +192,8 @@ impl LegacySettingsV1 {
     }
 }
 
-const fn default_language_preference() -> LanguagePreference {
+// 언어 필드가 없는 기존 파일의 Windows 언어 선택을 유지합니다.
+const fn saved_language_fallback() -> LanguagePreference {
     LanguagePreference::Auto
 }
 
@@ -215,7 +216,7 @@ impl Default for Settings {
             start_with_windows: false,
             startup_view: StartupView::Widget,
             auto_auth_refresh: true,
-            language: default_language_preference(),
+            language: LanguagePreference::Russian,
             last_update_check_unix: None,
             show_remaining_percent: default_show_remaining_percent(),
             dismissed_update_version: None,
