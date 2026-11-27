@@ -6,7 +6,7 @@ rust-version = "1.85"
 description = "A native Windows widget for monitoring Codex usage rate-limit windows"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/lch5518/CodexPeek"
+repository = "https://github.com/lastloony/CodexPeek-ru"
 
 [lib]
 name = "codex_usage_monitor"

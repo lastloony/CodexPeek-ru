@@ -3211,11 +3211,12 @@ mod tests {
     impl crate::ReleaseHttpClient for ScheduledReleaseClient {
         fn get(
             &self,
-            _url: &str,
+            url: &str,
             _agent: &str,
             _timeout: Duration,
             _max_bytes: usize,
         ) -> Result<crate::HttpResponse, crate::UpdateCheckError> {
+            assert_eq!(url, crate::release_api_url());
             self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             self.responses.lock().unwrap().pop_front().unwrap()
         }
@@ -3226,7 +3227,7 @@ mod tests {
             status: 200,
             body: serde_json::to_vec(&serde_json::json!({
                 "tag_name": format!("v{version}"),
-                "html_url": format!("https://github.com/lch5518/CodexPeek/releases/tag/v{version}")
+                "html_url": format!("https://github.com/lastloony/CodexPeek-ru/releases/tag/v{version}")
             }))
             .unwrap(),
         })

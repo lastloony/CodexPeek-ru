@@ -1,7 +1,8 @@
 # Release Guide
 
 This guide describes how to publish Codex Usage Monitor for Windows x64.
-The GitHub Actions release workflow runs only when a `v*` tag is pushed.
+The Release workflow builds and publishes releases for `lastloony/CodexPeek-ru` on
+`v*` tag pushes. These builds use the fork's GitHub releases for updates.
 
 ## Versioning
 
@@ -35,14 +36,14 @@ Replace `0.1.3` below with the version being released.
    ```powershell
    git add --all
    git commit -m "build: Prepare v0.1.3 release"
-   git push origin main
+   git push https://github.com/lastloony/CodexPeek-ru.git main
    ```
 
 5. Create and push the matching annotated tag:
 
    ```powershell
    git tag -a v0.1.3 -m "Release v0.1.3"
-   git push origin v0.1.3
+   git push https://github.com/lastloony/CodexPeek-ru.git v0.1.3
    ```
 
 ## Release Workflow Contract

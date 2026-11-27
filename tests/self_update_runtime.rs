@@ -65,12 +65,13 @@ impl SelfUpdateHttpClient for FakeHttpClient {
 fn release_fixture(executable: &[u8]) -> (FakeHttpClient, AvailableUpdate) {
     let version = Version::parse("1.2.3").unwrap();
     let tag = "v1.2.3";
-    let release_url = "https://github.com/lch5518/CodexPeek/releases/tag/v1.2.3";
+    let release_url = "https://github.com/lastloony/CodexPeek-ru/releases/tag/v1.2.3";
     let executable_name = "codex-peek-v1.2.3-windows-x86_64.exe";
-    let executable_url =
-        format!("https://github.com/lch5518/CodexPeek/releases/download/{tag}/{executable_name}");
+    let executable_url = format!(
+        "https://github.com/lastloony/CodexPeek-ru/releases/download/{tag}/{executable_name}"
+    );
     let checksum_url =
-        "https://github.com/lch5518/CodexPeek/releases/download/v1.2.3/SHA256SUMS.txt";
+        "https://github.com/lastloony/CodexPeek-ru/releases/download/v1.2.3/SHA256SUMS.txt";
     let digest: [u8; 32] = Sha256::digest(executable).into();
     let checksum_hex = digest
         .iter()
@@ -101,7 +102,7 @@ fn release_fixture(executable: &[u8]) -> (FakeHttpClient, AvailableUpdate) {
     }))
     .unwrap();
     let mut responses = HashMap::new();
-    let api_url = release_api_url();
+    let api_url = "https://api.github.com/repos/lastloony/CodexPeek-ru/releases/latest".to_owned();
     responses.insert(
         api_url.clone(),
         DownloadResponse {
@@ -193,19 +194,38 @@ fn selected_release_must_still_match_the_official_latest_release() {
 }
 
 #[test]
-fn official_metadata_rejects_a_same_named_asset_from_an_untrusted_url() {
+fn release_metadata_rejects_the_upstream_tag_page() {
     let (mut client, _) = release_fixture(b"new executable");
-    let api_url = release_api_url();
-    let response = client.responses.get_mut(&api_url).unwrap();
+    let response = client.responses.get_mut(&release_api_url()).unwrap();
     let mut metadata: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
-    metadata["assets"][0]["browser_download_url"] =
-        serde_json::Value::String("https://example.test/codex-peek.exe".to_string());
+    metadata["html_url"] =
+        serde_json::json!("https://github.com/lch5518/CodexPeek/releases/tag/v1.2.3");
     response.body = serde_json::to_vec(&metadata).unwrap();
 
     assert_eq!(
         fetch_available_self_update(&client, "1.0.0"),
         Err(SelfUpdateError::InvalidMetadata)
     );
+}
+
+#[test]
+fn official_metadata_rejects_a_same_named_asset_from_an_untrusted_url() {
+    let (mut client, _) = release_fixture(b"new executable");
+    let api_url = release_api_url();
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&client.responses[&api_url].body).unwrap();
+    for url in [
+        "https://example.test/codex-peek.exe",
+        "https://github.com/lch5518/CodexPeek/releases/download/v1.2.3/codex-peek-v1.2.3-windows-x86_64.exe",
+    ] {
+        metadata["assets"][0]["browser_download_url"] = serde_json::Value::String(url.to_owned());
+        client.responses.get_mut(&api_url).unwrap().body = serde_json::to_vec(&metadata).unwrap();
+
+        assert_eq!(
+            fetch_available_self_update(&client, "1.0.0"),
+            Err(SelfUpdateError::InvalidMetadata)
+        );
+    }
 }
 
 #[test]

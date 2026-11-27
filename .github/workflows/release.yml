@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    if: github.repository == 'lch5518/CodexPeek'
+    if: github.repository == 'lastloony/CodexPeek-ru'
     runs-on: windows-2022
     steps:
       - name: Check out repository
@@ -40,8 +40,8 @@ jobs:
           if ($tagVersion -ne $packageVersion) {
             throw "Tag version $tagVersion does not match Cargo version $packageVersion"
           }
-          if ($metadata.packages[0].repository -ne "https://github.com/lch5518/CodexPeek") {
-            throw "Cargo repository metadata must identify the official HTTPS repository"
+          if ($metadata.packages[0].repository -ne "https://github.com/lastloony/CodexPeek-ru") {
+            throw "Cargo repository metadata must identify the fork's HTTPS repository"
           }
 
       - name: Check release packaging contract
@@ -52,15 +52,15 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Run tests
-        run: cargo test --all-targets
+        run: cargo test --all-targets --locked
 
       - name: Run Clippy
-        run: cargo clippy --all-targets --all-features -- -D warnings
+        run: cargo clippy --all-targets --all-features --locked -- -D warnings
 
       - name: Build release executable
         env:
           CODEX_PEEK_OFFICIAL_BUILD: "1"
-        run: cargo build --release
+        run: cargo build --release --locked
 
       - name: Create portable and installer release assets
         shell: pwsh

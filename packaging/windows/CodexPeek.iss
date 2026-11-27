@@ -10,14 +10,14 @@
 
 #define AppName "Codex Usage Monitor"
 #define AppExeName "codex-peek.exe"
-#define AppRepository "https://github.com/lch5518/CodexPeek"
+#define AppRepository "https://github.com/lastloony/CodexPeek-ru"
 
 [Setup]
 AppId={{B4A07110-2028-46C9-9268-02C9322E48EA}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=lch5518
+AppPublisher=lastloony
 AppPublisherURL={#AppRepository}
 AppSupportURL={#AppRepository}/issues
 AppUpdatesURL={#AppRepository}/releases

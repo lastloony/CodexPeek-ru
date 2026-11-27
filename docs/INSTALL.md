@@ -32,7 +32,7 @@ Codex Usage Monitor는 `%USERPROFILE%\.codex\auth.json` 내용을 직접 읽지 
 
 ## 2. 배포 파일 다운로드
 
-[최신 GitHub Release](https://github.com/lch5518/CodexPeek/releases/latest)에서 다음
+[최신 CodexPeek-ru Release](https://github.com/lastloony/CodexPeek-ru/releases/latest)에서 다음
 파일을 다운로드할 수 있습니다.
 
 | 파일 | 용도 |

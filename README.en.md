@@ -210,10 +210,9 @@ but does not enable Windows startup by default.
 
 The top of the right-click menu shows the running app version, such as `CodexPeek v0.4.8`.
 
-In-app updates are disabled in builds of this fork. For a new version, use the fork's releases.
-
-After the app starts—whether launched manually or with Windows—official upstream builds check for a newer
-GitHub Release. While running, they check again every 24 hours and retry failed checks after
+Release builds of CodexPeek-ru check the [fork's GitHub releases](https://github.com/lastloony/CodexPeek-ru/releases)
+at startup. Use **Check for updates** in the tray for an immediate check. While running, the app
+checks again every 24 hours and retries failed checks after
 15 minutes, including when the widget is hidden. If one is available, CodexPeek opens normally
 before asking whether to update.
 Choosing **Skip this version** suppresses that prompt for the same release; a later release is
@@ -231,10 +230,8 @@ Installer editions, Windows Apps & Features continues to
 show the installer version until a newer Setup package is installed; after a self-update, use the
 running app's version as the authoritative version.
 
-Executables built locally from source are not marked as official release builds, so in-app
-updates are disabled for them. CodexPeek shows a warning once per app version: replacing a local
-build with an official release would omit locally compiled changes. Pull and rebuild the source,
-or install an official release manually, to update such a build.
+Install the next release manually to switch from v0.4.9 to the fork's update channel. For a
+local source build, pull and rebuild the source or install a release from the fork manually.
 
 If the new data root does not exist, CodexPeek moves an existing
 `%APPDATA%\CodexUsageMonitor` directory to `%APPDATA%\CodexPeek` without opening or copying
@@ -317,7 +314,7 @@ For the full data-handling and vulnerability-reporting guidance, see [SECURITY.m
 | The CLI is unsupported | Update Codex CLI. Required RPC support matters more than the displayed version number. |
 | Logged out or authentication expired | Complete the normal login flow in Codex CLI, then choose **Refresh authentication** in the tray menu. On CodexPeek 0.3.6 and later, signing in from the tray opens the browser authorization flow even for the logged-out default account. |
 | A managed usage profile needs login | Open **Usage profiles**, choose the profile, and start login again. Confirm the intended account in the browser. Cancelling leaves the profile available for retry or explicit deletion. |
-| Update check closes or shows no result | Update to CodexPeek 0.3.6 or later, then use **Check for updates** again. The result appears in a single owned dialog; an available release opens only after you confirm. |
+| The app shows a local build notice when checking for updates | Install a release build of CodexPeek-ru manually. Use **Check for updates** in the tray after starting the new version. |
 | One profile cannot refresh | Select another profile if needed. Each profile keeps independent last-good usage and retry state, so one failure does not clear the others. |
 | The taskbar widget is on the wrong monitor | Choose **Widget: all monitors** or **Widget: primary monitor only** from the tray menu. |
 | The taskbar widget is missing | Use the floating widget or tray icon, restart Explorer if needed, and select the preferred widget monitor mode. |

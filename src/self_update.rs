@@ -17,8 +17,7 @@ use ureq::{
     ResponseExt,
 };
 
-const RELEASE_OWNER: &str = "lch5518";
-const RELEASE_REPOSITORY: &str = "CodexPeek";
+const RELEASE_REPOSITORY: &str = "lastloony/CodexPeek-ru";
 const CHECKSUM_ASSET_NAME: &str = "SHA256SUMS.txt";
 const USER_AGENT: &str = "CodexPeek self-update";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -165,7 +164,7 @@ pub struct SelfUpdateRelease {
 
 /// 현재 버전과 비교할 공식 GitHub latest-release API URL을 반환합니다.
 pub fn release_api_url() -> String {
-    format!("https://api.github.com/repos/{RELEASE_OWNER}/{RELEASE_REPOSITORY}/releases/latest")
+    format!("https://api.github.com/repos/{RELEASE_REPOSITORY}/releases/latest")
 }
 
 /// 공식 latest-release 메타데이터를 조회하고 더 높은 버전의 self-update만 반환합니다.
@@ -219,7 +218,7 @@ fn validate_release_metadata(
         && release.tag_name == format!("v{version}")
         && release.html_url
             == format!(
-                "https://github.com/{RELEASE_OWNER}/{RELEASE_REPOSITORY}/releases/tag/{}",
+                "https://github.com/{RELEASE_REPOSITORY}/releases/tag/{}",
                 release.tag_name
             )
     {
@@ -263,7 +262,7 @@ fn exact_asset(
     }
     let asset = matching[0];
     let expected_url = format!(
-        "https://github.com/{RELEASE_OWNER}/{RELEASE_REPOSITORY}/releases/download/{tag_name}/{expected_name}"
+        "https://github.com/{RELEASE_REPOSITORY}/releases/download/{tag_name}/{expected_name}"
     );
     if asset.state != "uploaded" || asset.browser_download_url != expected_url {
         return Err(SelfUpdateError::InvalidMetadata);

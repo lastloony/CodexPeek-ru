@@ -139,8 +139,8 @@ Codex account and usage access is delegated to the installed Codex CLI. The moni
 not send raw OpenAI HTTP requests itself; the CLI may contact OpenAI services according
 to the CLI's own authentication, configuration, and network policy.
 
-Official builds check release metadata at startup and every 24 hours while running through
-`https://api.github.com/repos/lch5518/CodexPeek/releases/latest`. The request enforces
+CodexPeek-ru release builds check release metadata at startup and every 24 hours while running through
+`https://api.github.com/repos/lastloony/CodexPeek-ru/releases/latest`. The request enforces
 HTTPS and response size/time limits. Failed checks retry after 15 minutes. An available update is offered only after
 the app is running. Skipping a version records that version locally and suppresses it until a
 newer release appears. With explicit approval, the updater accepts only the expected raw Windows
@@ -155,7 +155,7 @@ previous executable. Update state is stored with the other settings under `%APPD
 the updater does not replace that directory. Proxy diagnostics report presence only; they never
 log proxy URLs, credentials, or environment-variable values.
 
-Only executables compiled by the official Release workflow with the embedded
+Only executables compiled by the Release workflow of `lastloony/CodexPeek-ru` with the embedded
 `CODEX_PEEK_OFFICIAL_BUILD=1` marker enable in-app updates. Local and custom builds keep the
 updater disabled and show a once-per-version warning because replacing them with an official
 binary would omit locally compiled changes. This marker is a build-channel guard, not a
@@ -173,7 +173,7 @@ rollback이나 두 번째 실행 없이 중단합니다. 다운로드·검증·�
 업데이트 상태는 `%APPDATA%\CodexPeek`의 기존 설정과 함께 저장하며 updater는 그
 디렉터리를 교체하지 않습니다.
 
-공식 Release workflow가 `CODEX_PEEK_OFFICIAL_BUILD=1` 표시를 포함해 빌드한 실행 파일에서만
+`lastloony/CodexPeek-ru`의 Release workflow가 `CODEX_PEEK_OFFICIAL_BUILD=1` 표시를 포함해 빌드한 실행 파일에서만
 인앱 업데이트를 활성화합니다. 로컬·커스텀 빌드는 updater를 비활성화하고, 공식 바이너리로
 교체하면 직접 빌드한 변경이 포함되지 않는다는 경고를 앱 버전마다 한 번 표시합니다. 이 표시는
 빌드 채널 구분용이며 암호학적 서명이나 신뢰 경계는 아닙니다.
