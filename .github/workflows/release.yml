@@ -10,6 +10,7 @@ permissions:
 
 jobs:
   build:
+    if: github.repository == 'lch5518/CodexPeek'
     runs-on: windows-2022
     steps:
       - name: Check out repository
