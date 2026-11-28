@@ -1,4 +1,4 @@
-//! 작업 표시줄 사용량 상세 팝업의 Win32 렌더링입니다.
+//! This is the Win32 rendering for the usage popup.
 
 use std::io;
 
@@ -94,9 +94,10 @@ struct PopupLayout {
     daily_usage: Option<Rect>,
 }
 
-/// 창 이름과 숫자를 같은 행에 두고 폭이 좁으면 한 열로 쌓습니다.
+/// Sets the window name and, when the width is narrow, stacks the columns in a single row.
 ///
-/// 입력·출력은 물리 픽셀입니다. RTL에서는 값의 위치만 반전하며 두 사용량 창의 순서는 유지합니다.
+/// Input and output are physical pixels. In RTL, only the position of the value is reversed, and
+/// the order of the two usage windows is maintained.
 fn popup_columns(width: i32, dpi: u32, rtl: bool) -> (Rect, Rect, bool) {
     let scale = |value| logical_to_physical(value, dpi);
     let padding = scale(20);
@@ -121,10 +122,12 @@ fn popup_columns(width: i32, dpi: u32, rtl: bool) -> (Rect, Rect, bool) {
     }
 }
 
-/// 표시 비율·초기화·소비 속도를 순서대로 측정해 단일 열 상세 화면을 만듭니다.
+/// Measures display ratio, initialization, and consumption speed sequentially to create a
+/// single-column detailed screen.
 ///
-/// `compact`는 작업영역이 부족할 때 보조 설명과 그래프만 생략합니다. 숫자·단위·초기화·상태와
-/// 예측은 보존하며, 반환 높이가 여전히 너무 크면 호출자가 네이티브 툴팁으로 폴백합니다.
+/// The `compact` option omits supplementary descriptions and graphs when workspace is limited.
+/// Numbers, units, initialization, and state, as well as predictions, are preserved; if the
+/// returned height is still too large, the caller falls back to a native tooltip.
 fn allowance_layout(
     presentation: &UsagePopupPresentation,
     width: i32,
@@ -313,10 +316,12 @@ fn daily_usage_bar_height(value: u64, maximum: u64, chart_height: i32) -> i32 {
     ((f64::from(chart_height) * ratio).round() as i32).max(1)
 }
 
-/// 날짜 인덱스에 대응하는 물리 픽셀 열을 계산해 막대와 날짜가 같은 위치를 사용하게 합니다.
+/// Calculates physical pixel columns corresponding to the date index to align bars and dates in the
+/// same position.
 ///
-/// `area`를 `count`개로 나누고 `rtl`이면 순서를 뒤집습니다. 잘못된 인덱스나 면적이 없는
-/// 열은 `None`을 반환하며, 나눗셈 나머지를 분산해 마지막 열까지 영역 안에 배치합니다.
+/// Divides the `area` into `count` segments and reverses the order if `rtl` is true. If an invalid
+/// index or empty area is encountered, `None` is returned, and the remainder is distributed to fill
+/// the area up to the last column.
 fn daily_usage_slot(area: Rect, index: usize, count: usize, rtl: bool) -> Option<Rect> {
     if index >= count || area.width() <= 0 || area.height() <= 0 {
         return None;
@@ -339,7 +344,7 @@ fn daily_date_bounds(area: Rect, slot: Rect, count: usize, dpi: u32) -> Rect {
 }
 
 fn daily_chart_bounds(area: Rect, dpi: u32) -> Rect {
-    // 양 끝 날짜가 막대 중앙에 놓이도록 레이블 너비의 절반을 여백으로 남깁니다.
+    // Leaves a margin of half the label width to center the date labels in the bars.
     let inset =
         logical_to_physical(DAILY_USAGE_DATE_WIDTH_LOGICAL, dpi).min(area.width().max(0)) / 2;
     Rect::new(area.left + inset, area.top, area.right - inset, area.bottom)
@@ -353,10 +358,10 @@ fn popup_render_size(requested: (i32, i32), bounds: Rect) -> Option<(i32, i32)> 
     .then_some(requested)
 }
 
-/// 상세 팝업 전용 창 클래스를 현재 프로세스에 등록합니다.
+/// Registers the current process's dedicated, inactive detailed popup class.
 ///
-/// `instance`는 앱 모듈 인스턴스여야 합니다. 등록 실패 시 운영체제 오류를 반환하며 다른 UI
-/// 클래스나 전역 상태는 변경하지 않습니다.
+/// The `instance` must be an app module instance. If registration fails, the operating system
+/// returns an error, and other UI classes or global state is not modified.
 pub(super) unsafe fn register_class(instance: HINSTANCE) -> io::Result<()> {
     let class = WNDCLASSW {
         style: CS_DROPSHADOW,
@@ -373,10 +378,11 @@ pub(super) unsafe fn register_class(instance: HINSTANCE) -> io::Result<()> {
     }
 }
 
-/// 위젯에 고정된 비활성 상세 팝업을 만들고 렌더링합니다.
+/// Creates and renders a fixed, inactive detailed popup for the widget.
 ///
-/// `owner`와 `widget`은 호출 동안 유효한 창이어야 합니다. 반환된 창은 호출자가
-/// `destroy`로 닫아야 하며, 함수는 포커스를 이동하거나 UI 스레드 밖 I/O를 수행하지 않습니다.
+/// The `owner` and `widget` must be valid windows during the call. The returned window must be
+/// closed by the caller using `destroy` , and the function does not perform any I/O on the UI
+/// thread.
 pub(super) unsafe fn show(
     instance: HINSTANCE,
     owner: HWND,
@@ -473,7 +479,8 @@ pub(super) unsafe fn show(
     Ok(hwnd)
 }
 
-/// 표시 중인 상세 팝업을 닫습니다. 이미 닫힌 기본 핸들은 무시합니다.
+/// Closes the detailed popup that is currently displayed. Ignores the default handle if it is
+/// already closed.
 pub(super) unsafe fn destroy(hwnd: HWND) {
     if hwnd != HWND::default() {
         let _ = DestroyWindow(hwnd);
@@ -489,11 +496,12 @@ unsafe extern "system" fn popup_proc(
     DefWindowProcW(hwnd, message, wparam, lparam)
 }
 
-/// 줄바꿈 문구를 현재 DPI와 글꼴로 측정해 필요한 실제 높이를 반환합니다.
+/// Calculates the actual height needed by measuring newline strings with the current DPI and font.
 ///
-/// `value`는 표시할 문구이고 `text_width`는 물리 픽셀 단위의 최대 너비입니다. 빈 문구는 0을
-/// 반환합니다. 화면 DC 또는 글꼴 측정이 실패하면 문구가 잘리지 않도록 보수적인 4줄 높이를
-/// 사용하며, 생성한 GDI 객체와 DC는 호출 안에서 정리합니다.
+/// The `value` is the string to be displayed, and `text_width` is the maximum width in physical
+/// pixels. An empty string returns 0. If the screen DC or font measurement fails, a conservative
+/// height of 4 lines is used to prevent the string from being cut off, and the generated GDI object
+/// and DC are cleaned up in the caller.
 unsafe fn measure_wrapped_text_height(
     value: &str,
     text_width: i32,
@@ -1060,7 +1068,8 @@ mod tests {
                 for logical_width in [280, 320, 400] {
                     let width = crate::windows::widget::logical_to_physical(logical_width, dpi);
                     for compact in [false, true] {
-                        // SAFETY: 측정 함수는 자체 DC·글꼴을 소유하며 외부 계정이나 창을 사용하지 않습니다.
+                        // SAFETY: The measurement function owns its DC and font and uses no
+                        // external accounts or windows.
                         let layout = allowance_layout(
                             &presentation,
                             width,

@@ -13,66 +13,73 @@ use crate::{Settings, SettingsStore, UsageProfileCatalog, UsageProfileId, UsageP
 
 static TOMBSTONE_NONCE: AtomicU64 = AtomicU64::new(0);
 
-/// 관리 프로필 디렉터리의 생성·격리 삭제·복구를 수행하는 파일 시스템 경계입니다.
+/// This is the file system boundary for performing create, isolate, restore, and recover operations
+/// on the management profile directory.
 ///
-/// 모든 입력 경로는 신뢰된 `UsageProfileRoot`와 숫자 프로필 ID에서 파생되어야 합니다. 구현은
-/// 인증 파일 내용을 읽지 않으며, 삭제 대상이 검증된 관리 디렉터리인지 확인해야 합니다.
+/// All input paths must derive from the trusted `UsageProfileRoot` and a numeric profile ID. The
+/// implementation does not read authentication file contents and must verify that the target being
+/// deleted is a verified management directory.
 pub trait ProfileFileSystem: Send + Sync {
-    /// 관리 프로필의 빈 Codex 홈을 생성합니다.
+    /// This function creates an empty Codex home for the managed profile.
     ///
-    /// `root`와 0이 아닌 관리 `id`에서 정확한 경로를 파생합니다. 성공하면 새 빈 디렉터리가
-    /// 존재하며, 기존 대상·시스템 프로필·reparse point는 오류로 반환합니다.
+    /// This function derives the exact path from `root` and a non-zero management `id` . If
+    /// successful, a new empty directory is created, and any existing target, system, or reparse
+    /// point is returned as an error.
     fn create_managed_home(&self, root: &UsageProfileRoot, id: UsageProfileId) -> io::Result<()>;
 
-    /// 설정 저장에 실패한 새 프로필의 빈 홈만 제거합니다.
+    /// This function removes only the empty home for a new profile that failed to save settings.
     ///
-    /// `root`와 `id`로 대상을 다시 파생하며 비어 있지 않거나 안전 경계를 벗어난 디렉터리는
-    /// 보존하고 오류를 반환합니다.
+    /// This function derives the target from `root` and `id` and preserves any empty or
+    /// out-of-bounds directory, returning an error if none are found.
     fn remove_empty_home(&self, root: &UsageProfileRoot, id: UsageProfileId) -> io::Result<()>;
 
-    /// 관리 프로필 디렉터리를 같은 볼륨의 검증 가능한 숨김 tombstone으로 이동합니다.
+    /// This function moves the management profile directory to a verifiable hidden tombstone on the
+    /// same volume.
     ///
-    /// `root`와 `id`에서 원본을 파생하며 성공 시 내부 생성한 tombstone 경로를 반환합니다.
+    /// This function derives the original from `root` and `id` and returns the internally generated
+    /// tombstone path if successful.
     fn stage_delete(&self, root: &UsageProfileRoot, id: UsageProfileId) -> io::Result<PathBuf>;
 
-    /// 설정 저장 실패 시 tombstone을 원래 관리 프로필 디렉터리로 복구합니다.
+    /// This function restores the tombstone from the settings save failure to the original
+    /// management profile directory.
     ///
-    /// `staged`는 이 backend가 생성한 tombstone이어야 하고 `destination`은 같은 프로필 부모의
-    /// 일치하는 숫자 디렉터리여야 합니다. 성공하면 tombstone이 원래 위치로 이동됩니다.
+    /// The `staged` must be a tombstone created and approved by this backend, and the `destination`
+    /// must be a matching numeric directory in the same profile parent.
     fn restore_staged(&self, staged: &Path, destination: &Path) -> io::Result<()>;
 
-    /// 검증된 tombstone 디렉터리를 최종 제거합니다.
+    /// This function removes the final staged directory.
     ///
-    /// `staged`가 이 backend가 생성하고 승인한 경로일 때만 재귀 삭제하며, 그 외 입력은
-    /// 보존하고 오류를 반환합니다.
+    /// This function recursively deletes only the staged directory when the `staged` is the path
+    /// created and approved by this backend, otherwise it preserves the input and returns an error.
     fn remove_staged(&self, staged: &Path) -> io::Result<()>;
 
-    /// 시작 시 프로필 루트 아래의 검증된 tombstone만 정리합니다.
+    /// At startup, only verified tombstone entries under the profile root are cleaned up.
     ///
-    /// `root`의 프로필 부모만 열거합니다. `catalog`가 참조하는 프로필은 원래 위치로 복구하거나
-    /// 충돌 시 보존하고, catalog에서 삭제가 커밋된 프로필의 tombstone만 최종 제거합니다.
+    /// Enumerates only parent profiles of the `root` . Profiles referenced by the `catalog` are
+    /// restored to their original location or preserved if a conflict occurs, and only tombstone
+    /// entries from profiles deleted from the `catalog` are finally removed.
     fn cleanup_staged(
         &self,
         root: &UsageProfileRoot,
         catalog: &UsageProfileCatalog,
     ) -> io::Result<()>;
 
-    /// 카탈로그에 없는 미완료 add의 빈 관리 홈을 안전하게 정리합니다.
+    /// Safely cleans up orphaned homes that do not exist in the `catalog` .
     ///
-    /// `root` 아래에서 `catalog`의 정확한 다음 숫자와 일치하는 디렉터리만 검사하고, catalog가
-    /// 참조하는 프로필·다른 sequence·비어 있지 않은 홈은 보존합니다. 성공하면 재시도 가능한
-    /// 빈 orphan만 제거됩니다.
+    /// Inspects only directories matching the exact next number and the `catalog` 's reference
+    /// under the `root` , preserving profiles referenced by the `catalog` , other sequences, and
+    /// non-empty homes. Successful attempts remove only valid, empty orphans.
     fn cleanup_orphaned_homes(
         &self,
         root: &UsageProfileRoot,
         catalog: &UsageProfileCatalog,
     ) -> io::Result<()>;
 
-    /// 관리 프로필의 실행 홈이 안전한 실제 디렉터리인지 검증합니다.
+    /// Validates that the managed home's execution path is a safe, actual directory.
     ///
-    /// 구현은 `root`와 `id`에서만 경로를 파생하고 reparse point를 포함한 경로 탈출을 거부해야
-    /// 합니다. 기본 구현은 기존 테스트·외부 backend 호환성을 위해 성공하며, 운영 backend는 실제
-    /// 파일 시스템 검증을 재정의합니다.
+    /// The implementation derives paths only from `root` and `id` , and rejects path escapes
+    /// including reparse points. The default implementation succeeds for existing tests and
+    /// external backend compatibility, while the runtime backend redefines file system validation.
     fn validate_managed_home(
         &self,
         _root: &UsageProfileRoot,
@@ -82,10 +89,12 @@ pub trait ProfileFileSystem: Send + Sync {
     }
 }
 
-/// 운영 체제 파일 시스템에서 관리 프로필 트랜잭션을 수행하는 안전 구현입니다.
+/// Implements a safe execution of the managed profile transaction within the operating system file
+/// system.
 ///
-/// 삭제 경로는 `UsageProfileRoot`와 숫자 ID에서만 만들며, 현재 프로세스가 생성한 tombstone만
-/// 최종 삭제할 수 있습니다. 시작 정리는 별도로 루트 아래의 엄격히 검증된 tombstone만 제거합니다.
+/// Deletion paths are created only from `UsageProfileRoot` and numeric IDs, and only the tombstone
+/// created by the current process can be finalized deleted. Startup cleanup removes separately
+/// strictly verified tombstone entries under the `root` .
 #[derive(Clone, Default)]
 pub struct NativeProfileFileSystem {
     staged: Arc<Mutex<HashSet<PathBuf>>>,
@@ -446,16 +455,17 @@ fn reject_reparse_metadata(metadata: &fs::Metadata) -> io::Result<()> {
     Ok(())
 }
 
-/// 설정과 프로필 디렉터리를 같은 작업 큐에서 변경하는 명령입니다.
+/// Represents a command to modify both the settings profile and the isolation directory in the same
+/// task queue.
 #[derive(Clone, PartialEq, Eq)]
 pub enum ProfileSettingsMutation {
-    /// 검증한 표시 이름으로 새 관리 프로필을 추가합니다.
+    /// Adds a new managed profile using a verified display name.
     Add { label: String },
-    /// 지정한 사용량 프로필(시스템 또는 관리)의 표시 이름을 변경합니다.
+    /// Renames the display name of a specified usage profile (system or managed).
     Rename { id: UsageProfileId, label: String },
-    /// 사용량 표시 대상으로 사용할 프로필을 선택합니다.
+    /// Selects a profile to use as a usage display target.
     Select { id: UsageProfileId },
-    /// 관리 프로필의 설정과 격리 디렉터리를 트랜잭션으로 삭제합니다.
+    /// Deletes the settings and isolation directory of a managed profile as a transaction.
     Delete { id: UsageProfileId },
 }
 
@@ -485,78 +495,86 @@ impl ProfileSettingsMutation {
     }
 }
 
-/// 프로필 설정 요청과 완료 이벤트를 연결하는 프로세스 내부 식별자입니다.
+/// Is an internal identifier to link a profile settings request with a completion event.
 ///
-/// 값은 서비스 인스턴스 안에서 1부터 단조 증가하며 프로필 ID, 이름 또는 경로에서 파생되지
-/// 않습니다. 로그나 사용자 화면에 표시하지 않습니다.
+/// The value increments monotonously from 1 within the service instance, and is not derived from
+/// profile ID, name, or path. It is not logged or displayed on user interfaces.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProfileSettingsRequestId(u64);
 
 impl ProfileSettingsRequestId {
-    /// 0이 아닌 불투명 요청 번호를 생성합니다.
+    /// Generates a non-zero opaque request number.
     ///
-    /// `value`가 0이면 `None`을 반환합니다. 테스트와 런타임 조정 계층에서 이미 발급된 번호를
-    /// 형식화할 때 사용하며 프로필 정보는 포함하지 않습니다.
+    /// If `value` is 0, returns `None` . Used to format request numbers already issued in tests and
+    /// runtime adjustment layers, without including profile information.
     pub fn new(value: u64) -> Option<Self> {
         (value != 0).then_some(Self(value))
     }
 }
 
-/// 프로필 설정 이벤트의 민감하지 않은 작업 종류입니다.
+/// A sensitive operation type for profile settings events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileSettingsOperation {
-    /// 관리 프로필 추가입니다.
+    /// Adds a managed profile.
     Add,
-    /// 시스템 또는 관리 프로필의 표시 이름 변경입니다.
+    /// Renames the display name of a system or managed profile.
     Rename,
-    /// 표시 프로필 선택입니다.
+    /// Selects a display profile.
     Select,
-    /// 관리 프로필 삭제입니다.
+    /// Deletes a managed profile.
     Delete,
-    /// 일반 UI 환경설정 저장입니다.
+    /// Saves general UI settings.
     Preferences,
-    /// 시작 시 tombstone 정리입니다.
+    /// Cleanup tombstone entries at startup.
     Cleanup,
-    /// 시작 또는 add 재시도 전 orphan 정리입니다.
+    /// Performs orphan cleanup or adds upon startup.
     AddCleanup,
-    /// 시작 시 관리 프로필 실행 경로 검증입니다.
+    /// Validates the profile execution path upon startup.
     StartupValidation,
 }
 
-/// 시작 복구와 관리 프로필 실행 경로 검증의 민감하지 않은 집계 결과입니다.
+/// Represents a non-sensitive aggregation result of startup recovery and profile execution path
+/// validation.
 ///
-/// 개수에는 시스템 프로필을 포함하며 이름, 내부 식별자와 경로를 보관하지 않습니다. 복구 실패는
-/// 모든 관리 프로필을 보수적으로 차단하고, 검증 실패는 해당 관리 프로필만 차단합니다.
+/// Contains the number of profiles, including the system profile, and does not store names,
+/// internal identifiers, or paths. Failure of recovery indicates conservative blocking of all
+/// management profiles, while failure of validation blocks only the corresponding management
+/// profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProfileSettingsStartupReport {
-    /// 설정 catalog의 전체 프로필 수입니다.
+    /// Represents the total number of profiles in the configuration catalog.
     pub configured: u8,
-    /// 시스템 프로필을 포함해 이번 실행에서 사용할 수 있는 프로필 수입니다.
+    /// Represents the number of profiles available for use in the current execution, including the
+    /// system profile.
     pub launchable: u8,
-    /// tombstone 또는 미완료 add 복구가 실패했는지 나타냅니다.
+    /// Indicates whether a tombstone or incomplete add recovery failed.
     pub recovery_failed: bool,
-    /// 안전 경로 검증에 실패한 관리 프로필 수입니다.
+    /// Represents the number of management profiles that failed validation in the safety path
+    /// check.
     pub validation_failed: u8,
 }
 
-/// 설정 worker를 시작하기 전에 완료된 복구·검증 handshake 결과입니다.
+/// Represents the handshake result of completed recovery and validation before starting the
+/// configuration worker.
 ///
-/// 실행 컨텍스트는 복구가 끝난 뒤 안전 검증을 통과한 프로필에 대해서만 생성됩니다. 공개 디버그
-/// 출력은 집계 결과만 포함하며 관리 프로필 식별자나 경로를 노출하지 않습니다.
+/// The execution context is created only for profiles that have passed safety validation after
+/// recovery is complete. Public debug output includes only aggregation results and does not expose
+/// management profile identifiers or paths.
 pub struct ProfileSettingsStartup {
     execution_contexts: Vec<crate::ProfileExecutionContext>,
     report: ProfileSettingsStartupReport,
 }
 
 impl ProfileSettingsStartup {
-    /// 검증을 통과한 시스템·관리 프로필 실행 컨텍스트를 순서대로 반환합니다.
+    /// Returns a slice of `ProfileExecutionContext` objects in the order of passed validation.
     ///
-    /// 시스템 프로필은 항상 첫 항목이며 관리 컨텍스트는 설정 catalog 순서를 유지합니다.
+    /// The system profile is always the first item, and management contexts maintain the order in
+    /// the configuration catalog.
     pub fn execution_contexts(&self) -> &[crate::ProfileExecutionContext] {
         &self.execution_contexts
     }
 
-    /// 이름·식별자·경로가 없는 시작 복구 집계 결과를 반환합니다.
+    /// Returns a startup recovery aggregation result without names, identifiers, or paths.
     pub fn report(&self) -> ProfileSettingsStartupReport {
         self.report
     }
@@ -580,33 +598,35 @@ impl std::fmt::Debug for ProfileSettingsStartup {
     }
 }
 
-/// 기존 호출자가 소비하는 순서 보장 프로필 설정 작업의 완료 결과입니다.
+/// Represents the completion result of a persistent profile setting operation that a calling
+/// function consumes in order.
 ///
-/// 요청 상관관계가 필요한 런타임은 `CorrelatedProfileSettingsEvent`를 사용합니다. 이 호환 타입은
-/// 기존 variant shape를 유지하며 custom `Debug`에서 설정과 표시 이름을 생략합니다.
+/// Runtime uses `CorrelatedProfileSettingsEvent` when correlation ID is required. This compatible
+/// type maintains the existing variant shape and omits configuration and display names in custom
+/// `Debug` .
 #[derive(Clone, PartialEq, Eq)]
 pub enum ProfileSettingsEvent {
-    /// 새 프로필과 저장된 최신 설정을 반환합니다.
+    /// Returns a new profile and the latest saved settings.
     Added {
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 이름이 변경된 프로필과 저장된 최신 설정을 반환합니다.
+    /// Returns a profile with a changed name and the latest saved settings.
     Renamed {
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 선택된 프로필과 저장된 최신 설정을 반환합니다.
+    /// Returns a selected profile and the latest saved settings.
     Selected {
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 삭제된 프로필과 저장된 최신 설정을 반환합니다.
+    /// Returns a deleted profile and the latest saved settings.
     Deleted {
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 작업 단계와 외부 노출에 안전한 오류 종류를 반환합니다.
+    /// Returns a safe error type for the operation step and external exposure.
     Failed {
         operation: &'static str,
         kind: io::ErrorKind,
@@ -631,37 +651,38 @@ impl std::fmt::Debug for ProfileSettingsEvent {
     }
 }
 
-/// 요청 ID와 타입 지정 작업 종류를 포함하는 런타임용 프로필 설정 완료 이벤트입니다.
+/// A runtime profile setting completion event that includes the request ID and type specification.
 ///
-/// 설정 worker가 발급한 요청 ID를 그대로 돌려주며 preference/시작 정리 실패는 `None`을
-/// 사용합니다. custom `Debug`는 설정, 프로필 이름과 관리 경로를 출력하지 않습니다.
+/// The configuration worker returns the request ID directly issued, and preference/startup cleanup
+/// failure uses `None` . Custom `Debug` does not output configuration, profile name, or management
+/// path.
 #[derive(Clone, PartialEq, Eq)]
 pub enum CorrelatedProfileSettingsEvent {
-    /// 상관 ID와 내구성 있게 추가된 프로필 설정입니다.
+    /// Added correlated profile settings.
     Added {
         request_id: ProfileSettingsRequestId,
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 상관 ID와 내구성 있게 이름이 변경된 설정입니다.
+    /// Renamed correlated settings.
     Renamed {
         request_id: ProfileSettingsRequestId,
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 상관 ID와 내구성 있게 선택된 설정입니다.
+    /// Selects a persistently chosen configuration with a correlation ID.
     Selected {
         request_id: ProfileSettingsRequestId,
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 상관 ID와 내구성 있게 삭제된 설정입니다.
+    /// Deletes a persistently chosen configuration with a correlation ID.
     Deleted {
         request_id: ProfileSettingsRequestId,
         settings: Settings,
         id: UsageProfileId,
     },
-    /// 요청 ID, 타입 지정 작업, 호환 stage와 안전 오류 종류입니다.
+    /// Fails to request a type specification, stage compatibility, or error type.
     Failed {
         request_id: Option<ProfileSettingsRequestId>,
         operation: ProfileSettingsOperation,
@@ -734,7 +755,7 @@ enum ProfileSettingsCommand {
     Stop,
 }
 
-/// 프로필 카탈로그와 일반 환경설정을 하나의 순서 보장 worker에서 저장합니다.
+/// Stores the profile catalog and general settings within a single ordered worker.
 pub struct ProfileSettingsService {
     commands: mpsc::Sender<ProfileSettingsCommand>,
     events: mpsc::Receiver<CorrelatedProfileSettingsEvent>,
@@ -743,10 +764,12 @@ pub struct ProfileSettingsService {
 }
 
 impl ProfileSettingsService {
-    /// 시작 복구와 경로 검증을 완료한 뒤 현재 설정을 worker가 소유하도록 옮깁니다.
+    /// Starts recovery and path validation before transferring ownership of the current settings to
+    /// the worker.
     ///
-    /// 이 호환 진입점은 복구 결과를 버리지만 관리 프로필을 사용할 수 있는 상태가 결정될 때까지
-    /// 반환하지 않습니다. 이후 변경 I/O는 worker에서 실행되고 결과는 이벤트로 확인합니다.
+    /// This entrypoint discards recovery results but remains in a state where a managed profile can
+    /// be used until the decision is made to return. Subsequent I/O operations are executed by the
+    /// worker, and the results are confirmed via events.
     pub fn start(
         store: SettingsStore,
         settings: Settings,
@@ -755,11 +778,14 @@ impl ProfileSettingsService {
         Self::start_with_recovery(store, settings, backend).0
     }
 
-    /// 시작 복구·검증을 동기적으로 완료하고 설정 worker와 실행 가능한 컨텍스트를 반환합니다.
+    /// Completes synchronization recovery and validation internally and returns an executable
+    /// context for the settings worker.
     ///
-    /// tombstone 복구와 미완료 add 정리가 관리 컨텍스트 생성보다 먼저 끝납니다. 복구 실패 시 모든
-    /// 관리 프로필을, 개별 경로 검증 실패 시 해당 프로필만 제외하며 시스템 프로필은 유지합니다.
-    /// 실패 상세는 경로·이름 없는 타입 지정 이벤트와 집계 보고서로만 노출됩니다.
+    /// Tombstone recovery and incomplete add cleanup occur before the managed context creation. If
+    /// recovery fails, all managed profiles are discarded, and if individual path validation fails,
+    /// the corresponding profile is excluded while the system profile is maintained. Failure
+    /// details are exposed only through path and name-less type specification events and aggregated
+    /// reports.
     pub fn start_with_recovery(
         store: SettingsStore,
         settings: Settings,
@@ -789,18 +815,20 @@ impl ProfileSettingsService {
         )
     }
 
-    /// 프로필 변경을 기다리지 않고 순서 보장 작업 큐에 추가합니다.
+    /// Adds the settings mutation to an ordered task queue without waiting for profile changes.
     ///
-    /// `mutation`은 worker가 설정과 파일 시스템을 함께 변경합니다. 큐 제출 성공 여부만 즉시
-    /// 반환하며 실제 결과는 같은 요청 ID를 포함한 이벤트로 전달됩니다.
+    /// The `mutation` allows the worker to simultaneously modify both settings and the file system.
+    /// Only the immediate success or failure of the queue submission is returned, and the actual
+    /// result is delivered via an event containing the same correlation ID.
     pub fn submit(&self, mutation: ProfileSettingsMutation) -> io::Result<()> {
         self.submit_correlated(mutation).map(|_| ())
     }
 
-    /// 프로필 변경을 제출하고 완료 이벤트와 연결할 불투명 요청 ID를 반환합니다.
+    /// Submits a correlated profile change and returns a transparent request ID to associate with
+    /// the completed event.
     ///
-    /// 기존 `submit`과 같은 worker 큐를 사용하며 외부 I/O를 기다리지 않습니다. 런타임은 반환된
-    /// ID를 `take_correlated_events`의 이벤트와 비교해야 합니다.
+    /// Uses the same worker queue as the `submit` function and does not wait for external I/O. The
+    /// runtime must compare the returned ID with the events taken from `take_correlated_events` .
     pub fn submit_correlated(
         &self,
         mutation: ProfileSettingsMutation,
@@ -821,19 +849,19 @@ impl ProfileSettingsService {
         Ok(request_id)
     }
 
-    /// 일반 환경설정 복사본을 프로필 변경과 같은 순서 보장 작업 큐에 추가합니다.
+    /// Copies a general settings snapshot to an ordered task queue for profile changes.
     ///
-    /// 입력의 프로필 카탈로그와 스키마 버전은 복사하지 않으므로 오래된 UI 스냅샷이 worker의 최신
-    /// 프로필 상태를 되돌릴 수 없습니다. 실제 저장 결과는 `flush`로 확인할 수 있습니다.
+    /// Does not copy the profile catalog or schema version, so an outdated UI snapshot cannot roll
+    /// back the worker's latest profile state. Actual save results can be verified via `flush` .
     pub fn save_preferences(&self, preferences: Settings) -> io::Result<()> {
         self.commands
             .send(ProfileSettingsCommand::SavePreferences(preferences))
             .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "profile settings stopped"))
     }
 
-    /// 앞서 제출한 모든 작업이 끝날 때까지 기다리고 첫 설정 저장 오류를 반환합니다.
+    /// Waits for all submitted operations to complete and returns the first settings save error.
     ///
-    /// 테스트, 진단 또는 종료 과정에서만 사용하며 UI 이벤트 처리 중에는 호출하지 않습니다.
+    /// Used only during testing, diagnostics, or shutdown; do not call during UI event handling.
     pub fn flush(&self) -> io::Result<()> {
         let (sender, receiver) = mpsc::sync_channel(1);
         self.commands
@@ -844,9 +872,9 @@ impl ProfileSettingsService {
         })?
     }
 
-    /// 현재 도착한 완료 이벤트를 기다리지 않고 모두 반환합니다.
+    /// Returns all currently arrived completed events without waiting for the next arrival.
     ///
-    /// 반환 시점에 아직 처리 중인 작업은 포함하지 않으며 디스크 I/O를 수행하지 않습니다.
+    /// Does not include any in-progress tasks at the time of return and does not perform disk I/O.
     pub fn take_events(&self) -> Vec<ProfileSettingsEvent> {
         self.take_correlated_events()
             .into_iter()
@@ -854,32 +882,35 @@ impl ProfileSettingsService {
             .collect()
     }
 
-    /// 현재 도착한 상관 ID 포함 완료 이벤트를 기다리지 않고 모두 반환합니다.
+    /// Returns all currently arrived correlation ID-containing completed events without waiting for
+    /// the next arrival.
     ///
-    /// AppRuntime처럼 profile pending 작업을 정확히 연결해야 하는 호출자가 사용합니다. 호출은
-    /// 디스크 I/O를 수행하지 않으며 기존 `take_events`와 동시에 사용하면 안 됩니다.
+    /// Used by callers like `AppRuntime` that need to precisely correlate profile pending
+    /// operations. The caller does not perform disk I/O and should not be used simultaneously with
+    /// the existing `take_events` function.
     pub fn take_correlated_events(&self) -> Vec<CorrelatedProfileSettingsEvent> {
         self.events.try_iter().collect()
     }
 
-    /// 다음 완료 이벤트가 도착할 때까지 기다립니다.
+    /// Waits for the next completed event to arrive.
     ///
-    /// 테스트나 종료 조정처럼 UI 이벤트 처리 밖에서만 호출해야 합니다.
+    /// Should only be called outside of UI event handling, such as during testing or shutdown
+    /// adjustments.
     pub fn wait_for_event(&self) -> io::Result<ProfileSettingsEvent> {
         self.wait_for_correlated_event()
             .map(CorrelatedProfileSettingsEvent::into_legacy)
     }
 
-    /// 다음 상관 ID 포함 완료 이벤트가 도착할 때까지 기다립니다.
+    /// Waits for the next correlation ID-containing completed event to arrive.
     ///
-    /// 테스트 또는 종료 조정에서만 사용하며 UI 이벤트 처리에서는 호출하지 않습니다.
+    /// Used only in testing or shutdown adjustments; do not call during UI event handling.
     pub fn wait_for_correlated_event(&self) -> io::Result<CorrelatedProfileSettingsEvent> {
         self.events
             .recv()
             .map_err(|_| io::Error::new(io::ErrorKind::BrokenPipe, "profile settings event lost"))
     }
 
-    /// 앞선 명령을 처리한 뒤 worker를 종료하고 worker 오류를 반환합니다.
+    /// Terminates the worker after processing the previous command and returns a worker error.
     pub fn stop(mut self) -> io::Result<()> {
         let _ = self.commands.send(ProfileSettingsCommand::Stop);
         join_worker(self.worker.take())

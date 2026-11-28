@@ -32,38 +32,41 @@ const MAX_JSONL_FRAME_BYTES: usize = 256 * 1024;
 const MAX_DAILY_TOKEN_USAGE_DAYS: usize = 14;
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
-/// app-server가 제공한 로그인 페이지를 안전하게 여는 콜백입니다.
+/// This is a callback for safely opening the login page provided by the app-server.
 ///
-/// 구현은 URL을 다시 검증해야 하며, 실패 시 브라우저 실행 오류를 반환해야 합니다.
+/// The implementation must re-validate the URL and return a browser execution error if it fails.
 pub type LoginPageOpener = Arc<dyn Fn(&str) -> std::io::Result<()> + Send + Sync>;
 
-/// 프로필 계정 작업의 취소 상태를 clone 간에 공유하는 토큰입니다.
+/// This is a token that shares the cancel state of profile account operations across clones.
 ///
-/// 토큰에는 프로필 식별자나 경로가 저장되지 않으며, 취소 요청 여부만 원자적으로 공유합니다.
+/// The token does not store profile identifiers or paths, but only the cancellation request status
+/// atomically.
 #[derive(Clone, Default)]
 pub struct OperationCancellation(Arc<AtomicBool>);
 
 impl OperationCancellation {
-    /// 이 토큰을 사용하는 진행 중인 작업에 취소를 요청합니다.
+    /// Requests cancellation for ongoing operations using this token.
     ///
-    /// 호출은 블로킹하지 않으며, 작업 측이 상태를 확인하면 해당 app-server 프로세스 트리를
-    /// 종료합니다.
+    /// The call does not block, and the operation side verifies the status, terminating the
+    /// app-server process tree.
     pub fn cancel(&self) {
         self.0.store(true, Ordering::Release);
     }
 
-    /// 취소 요청이 관찰되었는지 반환합니다.
+    /// Returns whether the cancellation request has been observed.
     pub fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::Acquire)
     }
 }
 
-/// 프로필별 사용량 조회와 로그인·로그아웃을 제공하는 객체 안전 인터페이스입니다.
+/// An object-safe trait for providing profile-specific usage retrieval and login/logout
+/// functionality.
 pub trait ProfileAccountProvider: Send + Sync {
-    /// 지정한 프로필의 사용량을 조회합니다.
+    /// Retrieves the usage of a specified profile.
     ///
-    /// `allow_auth_refresh`가 참이면 인증 관련 조회 실패 후 한 번만 계정 정보를 갱신합니다.
-    /// `cancellation`이 설정되면 자식 프로세스 트리를 종료하고 안전한 오류를 반환합니다.
+    /// If `allow_auth_refresh` is true, the account information is refreshed only once after a
+    /// failed authentication-related query. If `cancellation` is set, the child process tree is
+    /// terminated, and a safe error is returned.
     fn fetch_profile(
         &self,
         profile: &ProfileExecutionContext,
@@ -71,10 +74,10 @@ pub trait ProfileAccountProvider: Send + Sync {
         cancellation: OperationCancellation,
     ) -> Result<CodexUsage, UsageError>;
 
-    /// 지정한 프로필의 ChatGPT 로그인을 시작하고 완료 여부를 반환합니다.
+    /// Start ChatGPT sign-in for the given profile and report whether it completed.
     ///
-    /// `open`은 검증된 로그인 URL을 여는 데 사용하며, 작업은 최대 5분으로 제한됩니다.
-    /// 취소 시 진행 중인 app-server 프로세스 트리가 종료됩니다.
+    /// `open` is used to open a verified login URL, and the operation is limited to a maximum of 5
+    /// minutes. Cancellation terminates the running app-server process tree.
     fn login_profile(
         &self,
         profile: &ProfileExecutionContext,
@@ -82,9 +85,10 @@ pub trait ProfileAccountProvider: Send + Sync {
         cancellation: OperationCancellation,
     ) -> Result<bool, UsageError>;
 
-    /// 지정한 프로필의 Codex 계정 세션을 로그아웃합니다.
+    /// Logs out the Codex account session for a specified profile.
     ///
-    /// 작업은 30초로 제한되며, 취소나 제한 시간 만료 시 자식 프로세스 트리가 종료됩니다.
+    /// The operation is limited to 30 seconds, and if canceled or the timeout expires, the child
+    /// process tree is terminated.
     fn logout_profile(
         &self,
         profile: &ProfileExecutionContext,
@@ -92,29 +96,32 @@ pub trait ProfileAccountProvider: Send + Sync {
     ) -> Result<(), UsageError>;
 }
 
-/// Codex 사용량을 가져오는 동기식 제공자입니다.
+/// A synchronous provider for retrieving Codex usage.
 pub trait UsageProvider: Send + Sync {
-    /// 현재 Codex 사용량을 조회합니다.
+    /// Retrieves the current Codex usage, allowing authentication refresh.
     ///
-    /// `allow_auth_refresh`가 참이면 인증 관련 요청 실패 뒤에만 계정 정보를 한 번 갱신할 수 있습니다.
-    /// 성공하면 수집 시각을 포함한 사용량을 반환하고, CLI·app-server·응답 형식 문제는 민감한 원인을
-    /// 포함하지 않는 `UsageError`로 반환합니다. 구현체는 동시 호출을 안전하게 제한해야 합니다.
+    /// If `allow_auth_refresh` is true, account information can only be refreshed once after a
+    /// failed authentication request. On success, the usage, including the collection timestamp, is
+    /// returned, and `UsageError` is returned if there are issues with CLI, app-server, or response
+    /// formats. The implementation must safely limit concurrent calls.
     fn fetch(&self, allow_auth_refresh: bool) -> Result<CodexUsage, UsageError>;
 }
 
-/// 로컬 Codex app-server RPC를 이용하는 사용량 제공자입니다.
+/// A usage provider that utilizes the local Codex app-server RPC.
 ///
-/// 제공자는 호출마다 단명 프로세스를 사용하며, 전체 호출은 30초 안에 끝나야 합니다.
+/// The provider uses a short-lived process for each call, and all calls must complete within 30
+/// seconds.
 #[derive(Clone, Debug)]
 pub struct AppServerUsageProvider {
     in_flight: Arc<AtomicBool>,
 }
 
 impl AppServerUsageProvider {
-    /// 인증 정책을 보관하지 않는 새 제공자를 생성합니다.
+    /// Creates a new provider without an authentication policy.
     ///
-    /// 인증 갱신 여부는 각 `fetch` 호출의 `allow_auth_refresh` 인자로 결정됩니다.
-    /// 반환된 제공자는 clone 간에도 공유되는 single-flight 제한으로 동시 RPC를 하나만 허용합니다.
+    /// The authentication refresh status is determined by the `allow_auth_refresh` argument in each
+    /// `fetch` call. The returned provider allows only one concurrent RPC via a single-flight rate
+    /// limit when cloned.
     pub fn new() -> Self {
         Self {
             in_flight: Arc::new(AtomicBool::new(false)),
@@ -374,7 +381,7 @@ struct AccountDto {
 struct RateLimitsResult {
     #[serde(rename = "rateLimits")]
     rate_limits: RateLimitDto,
-    /// 사용량 제한 초기화 리셋권 정보입니다. 구버전 CLI는 이 필드를 제공하지 않을 수 있습니다.
+    /// Reset credit reset information. Older CLI versions may not provide this field.
     #[serde(rename = "rateLimitResetCredits", default)]
     reset_credits: Option<ResetCreditsDto>,
 }
@@ -385,21 +392,21 @@ struct RateLimitDto {
     secondary: Option<UsageWindowDto>,
 }
 
-/// 리셋권 응답의 최상위 구조입니다.
+/// The top-level structure for a reset credit response.
 #[derive(Deserialize)]
 struct ResetCreditsDto {
-    /// 사용 가능한 리셋권 개수입니다.
+    /// The number of available reset credits.
     #[serde(rename = "availableCount", default)]
     available_count: u32,
-    /// 개별 리셋권 목록입니다. 만료 시각 확인에만 사용합니다.
+    /// A list of individual reset credits. Used only for expiration time verification.
     #[serde(default)]
     credits: Option<Vec<CreditDto>>,
 }
 
-/// 단일 리셋권 항목입니다. 표시에 필요한 만료 시각만 추출합니다.
+/// A single reset credit item. Extracts only the expiration time needed for display.
 #[derive(Deserialize)]
 struct CreditDto {
-    /// UNIX epoch 초 또는 RFC 3339 UTC 문자열로 전달되는 만료 시각입니다.
+    /// The expiration time, passed as a UNIX epoch second or RFC 3339 UTC string.
     #[serde(rename = "expiresAt")]
     expires_at: Option<ResetCreditExpiryDto>,
 }
@@ -417,10 +424,10 @@ struct TokenUsageBucketDto {
     tokens: i64,
 }
 
-/// app-server 버전별 리셋권 만료 시각 표현입니다.
+/// Represents the expiration time visualization for app-server versions.
 ///
-/// 숫자 Unix 초와 RFC 3339 UTC 문자열만 보관하며, 다른 JSON 형식은 응답 전체를 안전하게
-/// 거절합니다.
+/// Stores only Unix epoch seconds and RFC 3339 UTC strings, rejecting any other JSON format for
+/// safety.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum ResetCreditExpiryDto {
@@ -741,10 +748,10 @@ fn into_usage_window(dto: UsageWindowDto, kind: WindowKind) -> Result<UsageWindo
     UsageWindow::new(kind, dto.used_percent, dto.window_duration_mins, resets_at)
 }
 
-/// DTO 리셋권 정보를 도메인 모델로 변환합니다.
+/// Convert the reset credit DTO into the domain model.
 ///
-/// 서버가 리셋권 필드를 제공하면 개수가 0이어도 보존합니다. 만료 시각은 보유 리셋권 중 가장 빠른
-/// 시각 하나만 보존하며, 음수이거나 변환할 수 없는 값은 무시합니다.
+/// Preserves the count of reset credits even if it's 0, and retains only the earliest expiration
+/// time among the held reset credits. Ignores negative or invalid values.
 fn into_reset_credits(dto: ResetCreditsDto) -> Option<ResetCredits> {
     let nearest_expiry = dto
         .credits
@@ -759,10 +766,11 @@ fn into_reset_credits(dto: ResetCreditsDto) -> Option<ResetCredits> {
     })
 }
 
-/// 리셋권 만료 시각을 `SystemTime`으로 변환합니다.
+/// Converts the reset credit expiry time to a `SystemTime` .
 ///
-/// 숫자 Unix 초와 `YYYY-MM-DDTHH:MM:SS[.fraction]Z` 형식만 허용합니다. 잘못된 날짜, UTC가
-/// 아닌 오프셋, Unix epoch 이전 값은 표시하지 않기 위해 `None`으로 처리합니다.
+/// Only Unix timestamps and `YYYY-MM-DDTHH:MM:SS[.fraction]Z` format are allowed. Invalid dates,
+/// non-UTC offsets, and Unix epoch values before the epoch are handled as `None` to prevent
+/// display.
 fn reset_credit_expiry_time(value: ResetCreditExpiryDto) -> Option<SystemTime> {
     match value {
         ResetCreditExpiryDto::UnixSeconds(seconds) if seconds >= 0 => {
@@ -774,10 +782,10 @@ fn reset_credit_expiry_time(value: ResetCreditExpiryDto) -> Option<SystemTime> {
     }
 }
 
-/// RFC 3339 UTC 시각을 Unix epoch 초로 변환합니다.
+/// Converts the RFC 3339 UTC time to Unix epoch seconds.
 ///
-/// 리셋권 만료 시각에 사용하는 고정 UTC 형식만 처리하며, 시간대 오프셋·윤년 오류·범위를 벗어난
-/// 달력 값은 `None`으로 반환합니다.
+/// Handles only fixed UTC formats for the reset credit expiry time, returning `None` for time zone
+/// offsets, leap year errors, or calendar values outside the range.
 fn parse_rfc3339_utc_seconds(value: &str) -> Option<u64> {
     let (date, time) = value.strip_suffix('Z')?.split_once('T')?;
     let mut date = date.split('-');
@@ -817,7 +825,7 @@ fn parse_rfc3339_utc_seconds(value: &str) -> Option<u64> {
         .checked_add(second)
 }
 
-/// 지정 연도의 일수를 반환합니다.
+/// Returns the number of days in a given year.
 fn days_in_year(year: i64) -> u64 {
     if is_leap_year(year) {
         366
@@ -826,7 +834,7 @@ fn days_in_year(year: i64) -> u64 {
     }
 }
 
-/// 지정한 연도와 월의 일수를 반환합니다.
+/// Returns the number of days in a given year and month.
 fn days_in_month(year: i64, month: u32) -> u32 {
     match month {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
@@ -837,7 +845,7 @@ fn days_in_month(year: i64, month: u32) -> u32 {
     }
 }
 
-/// 그레고리력 윤년 여부를 반환합니다.
+/// Returns whether a given year is a leap year.
 fn is_leap_year(year: i64) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }

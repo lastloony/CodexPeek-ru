@@ -89,7 +89,7 @@ struct GenerationSnapshot<T> {
     value: T,
 }
 
-/// Explorer 세대별로 최신 작업 표시줄 관찰 결과만 공개하는 짧은 잠금 캐시입니다.
+/// A short lock cache that only exposes the latest taskbar observations per Explorer generation.
 struct GenerationCache<T> {
     generation: AtomicU64,
     snapshot: Mutex<GenerationSnapshot<T>>,
@@ -186,7 +186,7 @@ impl TaskbarObserver {
         }
     }
 
-    /// Explorer 재시작 전에 시작된 조회와 캐시된 HWND를 모두 무효화합니다.
+    /// Invalidates all started queries and cached HWNDs before Explorer restart.
     pub(crate) fn invalidate(&self) {
         self.snapshot.invalidate();
         self.refresh();

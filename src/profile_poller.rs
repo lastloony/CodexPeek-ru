@@ -13,13 +13,14 @@ use crate::{
 
 const MANUAL_REFRESH_COOLDOWN: Duration = Duration::from_secs(10);
 
-/// 정상적으로 완료된 프로필 조회 표본을 비동기로 전달받는 대상입니다.
+/// This is the target for receiving asynchronous samples of a successfully completed profile query.
 ///
-/// 호출은 프로필 폴링 상태 잠금을 보유하지 않은 상태에서 이루어지며, `usage`에는 성공한
-/// 공급자 응답만 전달됩니다. 구현체는 호출자를 차단하지 않아야 하며 표본 보관·저장 실패가
-/// 폴링 결과나 마지막 정상 표시를 바꾸지 않도록 자체적으로 격리해야 합니다.
+/// Calls are made without holding the profile polling state lock, and the `usage` contains only the
+/// successful provider response. Implementations should not block the caller and should isolate
+/// themselves to prevent sample storage or storage failure from affecting the polling result or the
+/// last normal display.
 pub trait UsageSampleSink: Send + Sync {
-    /// 성공한 사용량 응답을 관측 시각과 함께 기록하도록 요청합니다.
+    /// Requests that the successful usage response be recorded with the observed view.
     fn record_success(&self, id: UsageProfileId, usage: &CodexUsage, observed_at: SystemTime);
 }
 
@@ -29,27 +30,28 @@ impl UsageSampleSink for DiscardingSampleSink {
     fn record_success(&self, _id: UsageProfileId, _usage: &CodexUsage, _observed_at: SystemTime) {}
 }
 
-/// 프로필 계정 작업이 직렬 워커에서 완료되었음을 알리는 이벤트입니다.
+/// This is an event indicating that a profile account task has been completed by a serial worker.
 ///
-/// 로그인과 로그아웃 결과에는 안전하게 분류된 오류만 포함됩니다. 프로필 정지 이벤트는 해당
-/// 프로필에서 이미 진행 중이던 작업이 반환되고 자동 스케줄에서 제외된 뒤에 발생합니다.
+/// Login and logout results contain only safely classified errors. A profile stop event occurs
+/// after the task in that profile has been returned and excluded from the automatic schedule.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfilePollEvent {
-    /// 지정한 프로필의 브라우저 로그인이 완료되었습니다.
+    /// The browser login for the specified profile has completed.
     LoginFinished {
-        /// 작업 대상 프로필의 안정적인 식별자입니다.
+        /// This is the stable identifier for the target profile.
         id: UsageProfileId,
-        /// 로그인 완료 여부 또는 안전한 실패 분류입니다.
+        /// This is the result of login completion or safe failure classification.
         result: Result<bool, UsageError>,
     },
-    /// 지정한 프로필의 로그아웃이 완료되었습니다.
+    /// The logout for the specified profile has completed.
     LogoutFinished {
-        /// 작업 대상 프로필의 안정적인 식별자입니다.
+        /// A stable identifier for the target profile.
         id: UsageProfileId,
-        /// 성공 여부 또는 안전한 실패 분류입니다.
+        /// Indicates success or safe failure classification.
         result: Result<(), UsageError>,
     },
-    /// 프로필이 자동 조회 대상에서 제외되어 저장소 삭제를 진행할 수 있습니다.
+    /// The profile can be removed from the automatic polling target to proceed with storage
+    /// deletion.
     ProfileQuiesced(UsageProfileId),
 }
 
@@ -80,11 +82,12 @@ struct WorkerLifecycle {
     current: OperationCancellation,
 }
 
-/// 여러 사용량 프로필의 조회와 계정 작업을 하나의 백그라운드 워커에서 직렬화합니다.
+/// Serial polling worker serializes the polling and account operations of multiple usage profiles.
 ///
-/// 명령 메서드는 외부 I/O를 기다리지 않고 워커 채널에 요청만 전달합니다. 상태 조회는 짧은
-/// 메모리 잠금만 사용하며, 실제 공급자 호출 중에도 차단되지 않습니다. 모든 프로필은 독립적인
-/// `PollState`를 유지하지만 수동 새로 고침의 10초 제한은 서비스 전체에서 공유합니다.
+/// The command method does not wait for external I/O and only forwards requests to the worker
+/// channel. State polling uses a short memory lock and does not block even during the actual
+/// provider call. All profiles maintain an independent `PollState` , but the 10-second limit for
+/// manual refresh is shared across the entire service.
 pub struct ProfilePollingService {
     sender: mpsc::Sender<ProfilePollCommand>,
     shared: Arc<Mutex<SharedProfileState>>,
@@ -93,12 +96,12 @@ pub struct ProfilePollingService {
 }
 
 impl ProfilePollingService {
-    /// 초기 프로필 목록과 선택 상태로 직렬 폴링 워커를 시작합니다.
+    /// Starts a serial polling worker with an initial profile list and selection state.
     ///
-    /// `contexts`의 순서는 동일 시각에 예약된 프로필의 안정적인 우선순위로 사용되고,
-    /// `selected`는 같은 시각이면 항상 먼저 조회됩니다. 갱신 간격은 1, 5, 10, 15, 30분만
-    /// 허용합니다. 빈 목록, 중복 식별자, 목록에 없는 선택 식별자는 워커를 만들지 않고
-    /// 오류를 반환합니다.
+    /// The order of `contexts` is used as a stable priority for profiles with the same timestamp,
+    /// and `selected` is always prioritized when the same timestamp exists. Refresh intervals are
+    /// limited to 1, 5, 10, 15, and 30 minutes. An empty list, duplicate identifiers, or selections
+    /// not found in the list result in the creation of no worker and a return of an error.
     pub fn start(
         provider: Arc<dyn ProfileAccountProvider>,
         contexts: Vec<ProfileExecutionContext>,
@@ -116,10 +119,11 @@ impl ProfilePollingService {
         )
     }
 
-    /// 성공한 조회 표본을 지정 sink에 전달하는 직렬 폴링 워커를 시작합니다.
+    /// Starts a serial polling worker that forwards the successful sample retrieval to the sink.
     ///
-    /// `sink`는 성공한 공급자 결과만 프로필 상태 잠금 밖에서 받습니다. 나머지 프로필 검증과
-    /// 스케줄 제약은 [`Self::start`]와 같습니다.
+    /// The `sink` receives only successful provider results outside the profile state lock. The
+    /// remaining profile validation and scheduling constraints are the same as
+    /// [`Self::start`].
     pub fn start_with_sample_sink(
         provider: Arc<dyn ProfileAccountProvider>,
         sample_sink: Arc<dyn UsageSampleSink>,
@@ -183,64 +187,66 @@ impl ProfilePollingService {
         })
     }
 
-    /// 선택 프로필 변경을 워커에 전달하며 외부 I/O 완료를 기다리지 않습니다.
+    /// Selects the currently selected profile and forwards the retrieval trigger to the worker.
     pub fn select(&self, id: UsageProfileId) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Select(id))
     }
 
-    /// 현재 선택된 프로필의 조회 트리거를 워커에 전달합니다.
+    /// Forwards the retrieval trigger for the currently selected profile to the worker.
     ///
-    /// 수동 트리거는 프로필별 `PollState`에 도달하기 전에 서비스 전체 10초 제한을 적용합니다.
-    /// 이 메서드는 조회 결과를 기다리지 않습니다.
+    /// The manual trigger applies the 10-second limit across the entire service before reaching the
+    /// `PollState` for the profile-specific. This method does not wait for retrieval results.
     pub fn refresh_selected(&self, trigger: PollTrigger) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::RefreshSelected(trigger))
     }
 
-    /// 새 실행 컨텍스트를 안정적인 프로필 순서의 끝에 추가합니다.
+    /// Adds a new execution context to the end of the stable profile order.
     ///
-    /// 워커가 명령을 처리하면 새 프로필은 즉시 첫 자동 조회 대상이 됩니다. 중복 식별자는 기존
-    /// 상태를 보존하기 위해 무시됩니다.
+    /// When the worker processes a command, the new profile is immediately made the first automatic
+    /// polling target. Duplicate identifiers are ignored to preserve the existing state.
     pub fn add(&self, context: ProfileExecutionContext) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Add(context))
     }
 
-    /// 프로필을 자동 조회 스케줄에서 제외하도록 요청합니다.
+    /// Requests that a profile be excluded from the automatic polling schedule.
     ///
-    /// 같은 프로필 작업이 진행 중이면 공급자가 반환한 뒤 상태를 정지하고
-    /// `ProfilePollEvent::ProfileQuiesced`를 내보냅니다.
+    /// If the same profile operation is in progress, the provider's return is waited for, and the
+    /// state is quiesced, exporting `ProfilePollEvent::ProfileQuiesced` .
     pub fn quiesce(&self, id: UsageProfileId) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Quiesce(id))
     }
 
-    /// 정지된 프로필을 기존 폴링 상태 그대로 자동 조회 대상에 복귀시킵니다.
+    /// Resumes a quiesced profile, restoring its original polling state.
     ///
-    /// `id`의 `PollState`, 마지막 정상 사용량, 오류 백오프와 다음 예약 시각은 변경하지 않고
-    /// quiesce 표시만 제거합니다. 존재하지 않거나 정지되지 않은 프로필은 안전한 no-op입니다.
+    /// Removes only the quiesced indicator, leaving the `PollState` , last usage amount, error
+    /// backoff, and next scheduled time for `id` unchanged. A safe no-op is performed for
+    /// non-existent or non-quiesced profiles.
     pub fn resume(&self, id: UsageProfileId) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Resume(id))
     }
 
-    /// 정지된 프로필의 실행 컨텍스트와 폴링 상태를 워커에서 제거합니다.
+    /// Removes the execution context and polling state of the quiesced profile from the worker.
     pub fn remove(&self, id: UsageProfileId) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Remove(id))
     }
 
-    /// 지정한 프로필의 브라우저 로그인을 직렬 워커에 예약합니다.
+    /// Books the browser login for the specified profile into the serial worker.
     ///
-    /// `open`은 공급자가 검증한 로그인 주소를 여는 콜백이며, 결과는 이벤트 큐에 기록됩니다.
-    /// 호출 스레드는 로그인 완료를 기다리지 않습니다.
+    /// The `open` callback is used to open the validated login URL by the provider, and the result
+    /// is logged to the event queue. The calling thread does not wait for login completion.
     pub fn login(&self, id: UsageProfileId, open: LoginPageOpener) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Login(id, open))
     }
 
-    /// 지정한 프로필의 로그아웃을 직렬 워커에 예약하고 즉시 반환합니다.
+    /// Books the logout for the specified profile into the serial worker and immediately returns.
     pub fn logout(&self, id: UsageProfileId) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::Logout(id))
     }
 
-    /// 모든 활성 프로필의 자동 갱신 간격을 변경하도록 요청합니다.
+    /// Requests that the refresh interval for all active profiles be changed.
     ///
-    /// 1, 5, 10, 15, 30분 이외 값은 명령을 보내지 않고 오류를 반환합니다.
+    /// The value must be 1, 5, 10, 15, or 30 minutes; otherwise, a command is not sent and an error
+    /// is returned.
     pub fn set_refresh_interval(&self, minutes: u32) -> Result<(), &'static str> {
         if !matches!(minutes, 1 | 5 | 10 | 15 | 30) {
             return Err("invalid refresh interval");
@@ -248,20 +254,23 @@ impl ProfilePollingService {
         self.send(ProfilePollCommand::SetRefreshInterval(minutes))
     }
 
-    /// 자동 조회에서 인증 갱신을 허용할지 워커에 전달하고 즉시 반환합니다.
+    /// When auto-refresh is enabled, the worker forwards the authorization refresh and immediately
+    /// returns.
     pub fn set_auto_auth_refresh(&self, enabled: bool) -> Result<(), &'static str> {
         self.send(ProfilePollCommand::SetAutoAuthRefresh(enabled))
     }
 
-    /// 지정한 프로필의 현재 폴링 상태를 현재 시각 기준으로 복사합니다.
+    /// This function creates a snapshot of the current polling state of the specified profile based
+    /// on the current timestamp.
     ///
-    /// 존재하지 않거나 이미 제거된 프로필이면 `None`을 반환합니다. 공급자 I/O 중에도 짧은 상태
-    /// 잠금만 사용합니다.
+    /// If the profile does not exist or has already been deleted, `None` is returned. Short state
+    /// locks are used during provider I/O.
     pub fn snapshot(&self, id: UsageProfileId) -> Option<PollSnapshot> {
         self.snapshot_at(id, SystemTime::now())
     }
 
-    /// 지정한 시각을 기준으로 프로필의 현재 폴링 상태를 복사합니다.
+    /// This function creates a snapshot of the current polling state of the specified profile based
+    /// on the given timestamp.
     pub fn snapshot_at(&self, id: UsageProfileId, now: SystemTime) -> Option<PollSnapshot> {
         lock(&self.shared)
             .states
@@ -269,12 +278,14 @@ impl ProfilePollingService {
             .map(|state| state.snapshot(now))
     }
 
-    /// 현재 선택된 프로필의 폴링 상태를 현재 시각 기준으로 복사합니다.
+    /// This function creates a snapshot of the current polling state of the currently selected
+    /// profile based on the current timestamp.
     pub fn selected_snapshot(&self) -> Option<PollSnapshot> {
         self.selected_snapshot_at(SystemTime::now())
     }
 
-    /// 지정한 시각을 기준으로 현재 선택된 프로필의 폴링 상태를 복사합니다.
+    /// This function creates a snapshot of the current polling state of the currently selected
+    /// profile based on the given timestamp.
     pub fn selected_snapshot_at(&self, now: SystemTime) -> Option<PollSnapshot> {
         let shared = lock(&self.shared);
         shared
@@ -283,20 +294,22 @@ impl ProfilePollingService {
             .map(|state| state.snapshot(now))
     }
 
-    /// 워커가 마지막으로 적용한 선택 프로필 식별자를 반환합니다.
+    /// This function returns the identifier of the selected profile last applied by the worker.
     pub fn selected_id(&self) -> UsageProfileId {
         lock(&self.shared).selected
     }
 
-    /// 지금까지 완료된 계정 작업 이벤트를 가져오고 내부 큐를 비웁니다.
+    /// This function retrieves all completed account work events and clears the internal queue.
     pub fn take_events(&self) -> Vec<ProfilePollEvent> {
         std::mem::take(&mut lock(&self.shared).events)
     }
 
-    /// 현재 공급자 작업을 취소하고 직렬 워커가 종료될 때까지 기다립니다.
+    /// This function stops the current provider operation and waits for the shutdown of the serial
+    /// worker.
     ///
-    /// 공급자 계약의 제한 시간 또는 취소 처리 안에서만 기다리며, 진행 중인 app-server 자식
-    /// 프로세스 정리는 공급자가 소유합니다.
+    /// The provider contract respects the timeout or cancellation handling, and the child process
+    /// cleanup is owned by the provider. UI termination does not wait for the worker join, and when
+    /// a canceled task is returned, the Stop waiting is handled to terminate itself.
     pub fn stop(mut self) {
         self.request_stop();
         if let Some(worker) = self.worker.take() {
@@ -322,8 +335,9 @@ impl ProfilePollingService {
 impl Drop for ProfilePollingService {
     fn drop(&mut self) {
         self.request_stop();
-        // 공급자 작업은 자체 제한 시간과 취소 시 자식 프로세스 정리를 보장합니다. UI 종료는 워커
-        // 조인을 기다리지 않고, 취소된 작업이 반환되면 대기 중인 Stop을 처리해 스스로 종료합니다.
+        // The provider task guarantees a self-defined timeout and child process cleanup upon
+        // cancellation. UI shutdown does not wait for the worker join, and when a canceled task is
+        // returned, the Stop waiting is handled to terminate itself.
         drop(self.worker.take());
     }
 }

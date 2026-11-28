@@ -1,4 +1,4 @@
-//! Windows 애플리케이션의 형식화된 UI 경계와 플랫폼 구현입니다.
+//! Defines the formatted UI boundary and platform implementation for Windows applications.
 
 pub mod autostart;
 pub mod design;
@@ -21,108 +21,108 @@ use crate::{
     TaskbarDisplayMode, UsageProfileId,
 };
 
-/// 즉시 갱신 메뉴 식별자입니다.
+/// Identifies the immediate refresh menu.
 pub const MENU_REFRESH: u16 = 100;
-/// 1분 갱신 간격 메뉴 식별자입니다.
+/// Identifies the menu with a 1-minute refresh interval.
 pub const MENU_INTERVAL_1: u16 = 121;
-/// 5분 갱신 간격 메뉴 식별자입니다.
+/// Identifies the menu with a 5-minute refresh interval.
 pub const MENU_INTERVAL_5: u16 = 125;
-/// 10분 갱신 간격 메뉴 식별자입니다.
+/// Identifies the menu with a 10-minute refresh interval.
 pub const MENU_INTERVAL_10: u16 = 130;
-/// 15분 갱신 간격 메뉴 식별자입니다.
+/// Identifies the menu with a 15-minute refresh interval.
 pub const MENU_INTERVAL_15: u16 = 135;
-/// 30분 갱신 간격 메뉴 식별자입니다.
+/// Identifies the menu with a 30-minute refresh interval.
 pub const MENU_INTERVAL_30: u16 = 150;
-/// 자동 시작 메뉴 식별자입니다.
+/// Identifies the auto-start menu.
 pub const MENU_AUTOSTART: u16 = 160;
-/// 위젯 시작 화면 메뉴 식별자입니다.
+/// Identifies the startup widget menu.
 pub const MENU_STARTUP_WIDGET: u16 = 170;
-/// 트레이 전용 시작 화면 메뉴 식별자입니다.
+/// Identifies the tray-exclusive startup menu.
 pub const MENU_STARTUP_TRAY: u16 = 171;
-/// 강제 인증 갱신 메뉴 식별자입니다.
+/// Identifies the forced authentication refresh menu.
 pub const MENU_AUTH_REFRESH: u16 = 180;
-/// ChatGPT 로그인 시작 메뉴 식별자입니다.
+/// Identifies the ChatGPT login start menu.
 pub const MENU_LOGIN: u16 = 182;
-/// 자동 인증 갱신 메뉴 식별자입니다.
+/// Identifies the automatic authentication refresh menu.
 pub const MENU_AUTO_AUTH_REFRESH: u16 = 181;
-/// 자동 언어 메뉴 식별자입니다.
+/// Identifies the automatic language menu.
 pub const MENU_LANGUAGE_AUTO: u16 = 200;
-/// 한국어 메뉴 식별자입니다.
+/// Identifies the Korean menu.
 pub const MENU_LANGUAGE_KOREAN: u16 = 201;
-/// 영어 메뉴 식별자입니다.
+/// Identifies the English menu.
 pub const MENU_LANGUAGE_ENGLISH: u16 = 202;
-/// 스페인어 메뉴 식별자입니다.
+/// Identifies the Spanish menu.
 pub const MENU_LANGUAGE_SPANISH: u16 = 203;
-/// 브라질 포르투갈어 메뉴 식별자입니다.
+/// Identifies the Brazilian Portuguese menu.
 pub const MENU_LANGUAGE_PORTUGUESE_BRAZIL: u16 = 204;
-/// 인도네시아어 메뉴 식별자입니다.
+/// Identifies the Indonesian menu.
 pub const MENU_LANGUAGE_INDONESIAN: u16 = 205;
-/// 일본어 메뉴 식별자입니다.
+/// Identifies the Japanese menu.
 pub const MENU_LANGUAGE_JAPANESE: u16 = 206;
-/// 힌디어 메뉴 식별자입니다.
+/// Hindi menu identifier.
 pub const MENU_LANGUAGE_HINDI: u16 = 207;
-/// 독일어 메뉴 식별자입니다.
+/// German menu identifier.
 pub const MENU_LANGUAGE_GERMAN: u16 = 208;
-/// 프랑스어 메뉴 식별자입니다.
+/// French menu identifier.
 pub const MENU_LANGUAGE_FRENCH: u16 = 209;
-/// 베트남어 메뉴 식별자입니다.
+/// Vietnamese menu identifier.
 pub const MENU_LANGUAGE_VIETNAMESE: u16 = 210;
-/// 터키어 메뉴 식별자입니다.
+/// Turkish menu identifier.
 pub const MENU_LANGUAGE_TURKISH: u16 = 211;
-/// 아랍어 메뉴 식별자입니다.
+/// Arabic menu identifier.
 pub const MENU_LANGUAGE_ARABIC: u16 = 212;
-/// 러시아어 메뉴 식별자입니다.
+/// Russian menu identifier.
 pub const MENU_LANGUAGE_RUSSIAN: u16 = 213;
-/// 진단 메뉴 식별자입니다.
+/// Diagnostics menu identifier.
 pub const MENU_DIAGNOSTICS: u16 = 220;
-/// 업데이트 확인 메뉴 식별자입니다.
+/// Update check menu identifier.
 pub const MENU_UPDATE_CHECK: u16 = 230;
-/// 위젯 표시 전환 메뉴 식별자입니다.
+/// Widget visibility toggle menu identifier.
 pub const MENU_WIDGET_VISIBLE: u16 = 240;
-/// 사용량 프로필 추가 메뉴 식별자입니다.
+/// Add usage profile menu identifier.
 pub const MENU_ADD_USAGE_PROFILE: u16 = 260;
-/// 사용량 프로필 관리 메뉴 식별자입니다.
+/// Manage usage profiles menu identifier.
 pub const MENU_MANAGE_USAGE_PROFILES: u16 = 261;
-/// 사용량 소진 예측 전환 메뉴 식별자입니다.
+/// Usage forecast toggle menu identifier.
 pub const MENU_USAGE_FORECAST_TOGGLE: u16 = 270;
-/// 사용량 소진 예측 기록 삭제 메뉴 식별자입니다.
+/// Usage forecast history clear menu identifier.
 pub const MENU_USAGE_FORECAST_CLEAR_HISTORY: u16 = 271;
-/// 사용량 소진 예측 하위 메뉴 식별자입니다.
+/// Usage forecast submenu identifier.
 pub const MENU_USAGE_FORECAST: u16 = 272;
-/// 남은 한도 표시 토글 메뉴 식별자입니다.
+/// Show remaining limit toggle menu identifier.
 pub const MENU_SHOW_REMAINING: u16 = 241;
-/// 모든 모니터 작업표시줄 표시 메뉴 식별자입니다.
+/// Display all monitors taskbar menu identifier.
 pub const MENU_TASKBAR_ALL: u16 = 242;
-/// 주 모니터 작업표시줄만 표시하는 메뉴 식별자입니다.
+/// Display primary monitor taskbar menu identifier.
 pub const MENU_TASKBAR_PRIMARY: u16 = 243;
-/// 종료 메뉴 식별자입니다.
+/// Exit menu identifier.
 pub const MENU_EXIT: u16 = 250;
 
-/// 명령줄에서 선택한 실행 방식입니다.
+/// LaunchMode enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LaunchMode {
-    /// 저장된 일반 시작 설정을 사용합니다.
+    /// Normal enum variant.
     Normal,
-    /// Windows 자동 시작 규칙을 적용합니다.
+    /// Startup enum variant.
     Startup,
-    /// 진단만 실행하고 UI를 시작하지 않습니다.
+    /// Diagnose enum variant.
     Diagnose,
 }
 
-/// 정상 시작에서 부작용이 일어나는 순서를 나타냅니다.
+/// StartupStep enum.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StartupStep {
-    /// 단일 인스턴스 소유권을 먼저 획득합니다.
+    /// Acquire a single instance ownership first.
     AcquireSingleInstance,
-    /// 설정을 읽습니다.
+    /// Load the settings.
     LoadSettings,
-    /// 폴링 작업자를 시작합니다.
+    /// Start the polling worker.
     StartPoller,
-    /// 백그라운드 업데이트 확인을 예약합니다.
+    /// Schedule background update checks.
     StartUpdateCheck,
-    /// 네이티브 UI를 실행합니다.
+    /// Run the native UI.
     RunUi,
-    /// 부작용 없는 진단 모드를 실행합니다.
+    /// Run the diagnostic mode without side effects.
     RunDiagnostics,
 }
 
@@ -135,7 +135,7 @@ const NORMAL_STARTUP: &[StartupStep] = &[
 ];
 const DIAGNOSTIC_STARTUP: &[StartupStep] = &[StartupStep::RunDiagnostics];
 
-/// 실행 모드별 부작용 순서를 반환합니다.
+/// Returns the startup plan, consisting of `StartupStep` variants, based on the launch mode.
 pub const fn startup_plan(mode: LaunchMode) -> &'static [StartupStep] {
     match mode {
         LaunchMode::Diagnose => DIAGNOSTIC_STARTUP,
@@ -143,7 +143,7 @@ pub const fn startup_plan(mode: LaunchMode) -> &'static [StartupStep] {
     }
 }
 
-/// 저장된 선택과 Windows UI 언어 정보로 실제 표시 언어를 결정합니다.
+/// Resolves the Windows UI language based on saved selections and Windows UI language information.
 pub fn resolve_windows_language(
     preference: LanguagePreference,
     ui_language: Option<u16>,
@@ -213,7 +213,8 @@ fn language_from_locale_name(locale: &str) -> Option<Language> {
     }
 }
 
-/// URL이 추가 경로가 없는 정확한 GitHub 릴리스 태그 페이지인지 확인합니다.
+/// Verifies that the provided URL points to an exact GitHub release tag page without any additional
+/// path segments.
 pub fn is_exact_github_tag_page(url: &str) -> bool {
     let Some(path) = url.strip_prefix("https://github.com/") else {
         return false;
@@ -240,9 +241,10 @@ fn valid_github_segment(value: &str) -> bool {
 }
 
 impl LaunchMode {
-    /// 프로그램 이름을 제외한 명령줄 인자를 엄격하게 해석합니다.
+    /// Strictly parses command-line arguments, excluding the program name, returning a `Result`
+    /// with either the `Self` or a static error string.
     ///
-    /// 알 수 없는 인자나 둘 이상의 모드가 주어지면 오류를 반환합니다.
+    /// Returns an error if an unknown argument or multiple modes are provided.
     pub fn parse<I, S>(arguments: I) -> Result<Self, &'static str>
     where
         I: IntoIterator<Item = S>,
@@ -264,9 +266,10 @@ impl LaunchMode {
     }
 }
 
-/// 실행 모드와 저장된 설정으로 최초 위젯 표시 여부를 계산합니다.
+/// Calculates whether the initial widget is visible based on the launch mode and saved settings.
 ///
-/// 자동 시작의 트레이 전용 선택은 현재 실행만 숨기며 저장된 표시 선호를 변경하지 않습니다.
+/// For tray-exclusive auto-start selections, the current instance is hidden, and the saved display
+/// preferences are not modified.
 pub const fn initial_widget_visible(
     mode: LaunchMode,
     startup_view: StartupView,
@@ -276,64 +279,64 @@ pub const fn initial_widget_visible(
         && !(matches!(mode, LaunchMode::Startup) && matches!(startup_view, StartupView::TrayOnly))
 }
 
-/// Win32 UI가 애플리케이션 계층으로 전달하는 형식화된 동작입니다.
+/// A formatted action that the Win32 UI passes to the application layer.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiAction {
-    /// 즉시 사용량을 갱신합니다.
+    /// Immediately updates usage statistics.
     Refresh,
-    /// 자동 갱신 간격을 분 단위로 변경합니다.
+    /// Modifies the refresh interval in minutes.
     SetRefreshInterval(u32),
-    /// Windows 자동 시작을 전환합니다.
+    /// Toggles Windows auto-start.
     ToggleAutostart,
-    /// 자동 시작 화면을 변경합니다.
+    /// Sets the startup view.
     SetStartupView(StartupView),
-    /// 인증 갱신을 강제한 뒤 사용량을 갱신합니다.
+    /// Refreshes usage statistics after forcing authentication refresh.
     RefreshWithAuth,
-    /// ChatGPT 브라우저 로그인을 시작합니다.
+    /// Initiates a ChatGPT browser login.
     Login,
-    /// 자동 인증 갱신 정책을 전환합니다.
+    /// Toggles the auto-auth refresh policy.
     ToggleAutoAuthRefresh,
-    /// 표시 언어를 변경합니다.
+    /// Sets the display language using the `LanguagePreference` .
     SetLanguage(LanguagePreference),
-    /// 안전 진단을 실행합니다.
+    /// Runs a safety diagnostic.
     RunDiagnostics,
-    /// 업데이트를 확인합니다.
+    /// Checks for updates.
     CheckForUpdates,
-    /// 표시 중인 업데이트 버전의 자동 안내를 다음 릴리스까지 숨깁니다.
+    /// Hides automatic guidance for the displayed update version until the next release.
     DismissUpdate(String),
-    /// 사용자가 승인한 검증된 업데이트를 설치 작업자에게 전달합니다.
+    /// Passes validated update installations to the installer worker.
     InstallUpdate(AvailableUpdate),
-    /// 위젯 표시 여부를 전환합니다.
+    /// Toggles the display status of the widget.
     ToggleWidget,
-    /// 남은 한도 표시 여부를 전환합니다.
+    /// Toggles the display status of the remaining limit.
     ToggleShowRemaining,
-    /// 사용량 소진 예측 기록과 계산을 전환합니다.
+    /// Toggles usage consumption forecast recording and calculation.
     ToggleUsageForecast,
-    /// 저장된 사용량 소진 예측 기록을 삭제합니다.
+    /// Deletes saved usage consumption forecast records.
     ClearUsageHistory,
-    /// 작업표시줄 위젯을 표시할 모니터 범위를 변경합니다.
+    /// Changes the monitor area to display the taskbar widget.
     SetTaskbarDisplayMode(TaskbarDisplayMode),
-    /// 새 사용량 프로필 입력 UI를 열도록 요청합니다.
+    /// Requests the opening of the new usage profile input UI.
     OpenAddUsageProfile,
-    /// 사용량 프로필 관리 UI를 열도록 요청합니다.
+    /// Requests the opening of the usage profile management UI.
     OpenManageUsageProfiles,
-    /// 표시할 사용량 프로필을 선택합니다.
+    /// Selects the usage profile to display.
     SelectUsageProfile(UsageProfileId),
-    /// 검증된 표시 이름으로 사용량 프로필을 추가합니다.
+    /// Adds a usage profile with the specified validated display name.
     AddUsageProfile(String),
-    /// 지정한 사용량 프로필의 표시 이름을 변경합니다.
+    /// Renames the display name of the specified usage profile.
     RenameUsageProfile(UsageProfileId, String),
-    /// 지정한 사용량 프로필의 브라우저 로그인을 시작합니다.
+    /// Initiates browser login for the specified usage profile.
     LoginUsageProfile(UsageProfileId),
-    /// 지정한 사용량 프로필에서 로그아웃합니다.
+    /// Logs out of the specified usage profile.
     LogoutUsageProfile(UsageProfileId),
-    /// 지정한 관리 사용량 프로필을 삭제합니다.
+    /// Deletes the specified managed usage profile.
     DeleteUsageProfile(UsageProfileId),
-    /// 프로그램을 종료합니다.
+    /// Exits the program.
     Exit,
 }
 
-/// Win32 메뉴 식별자를 형식화된 UI 동작으로 변환합니다.
+/// Convert a Win32 menu ID to a typed UI action.
 pub fn menu_action(menu_id: u16) -> Option<UiAction> {
     Some(match menu_id {
         MENU_REFRESH => UiAction::Refresh,
@@ -379,49 +382,53 @@ pub fn menu_action(menu_id: u16) -> Option<UiAction> {
     })
 }
 
-/// 렌더러가 소비하는 민감하지 않은 단일 사용량 행입니다.
+/// A single non-sensitive usage row for the renderer.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UsageRowView {
-    /// 기간 표시 문자열입니다.
+    /// Label for the usage period.
     pub label: String,
-    /// 위험 수준과 툴팁에 사용하는 원래 사용률입니다.
+    /// Raw usage percentage for risk classification and tooltips.
     pub used_percent: f64,
-    /// 현재 표시 모드에 맞춰 진행 막대에 사용하는 비율입니다.
+    /// Percentage used by the progress bar in the current display mode.
     pub display_percent: f64,
-    /// 사용자에게 표시할 퍼센트 문자열입니다.
+    /// Percentage text shown to the user.
     pub percent_text: String,
-    /// Windows 현지 날짜·요일·시각으로 구성한 초기화 안내 문자열입니다.
+    /// Reset message with the date, weekday, and time in the Windows local time zone.
     pub reset_text: String,
-    /// 색상 외 형태 선택에 쓰는 수준입니다.
+    /// Level used to choose a shape independently of color.
     pub level: crate::UsageLevel,
-    /// 계산 세부사항을 해석하지 않고 한 줄로 표시할 수 있는 소진 예측 상태입니다.
+    /// Indicates a depletion forecast state where details are not interpreted and are displayed in
+    /// a single line.
     pub forecast: ForecastView,
 }
 
-/// 사용량 행에 표시할 소진 예측의 지역화된 상태입니다.
+/// Represents the localized state of the depletion forecast to be displayed in a usage row.
 ///
-/// 계산 엔진의 결과를 UI 렌더러에 노출하지 않고, 애플리케이션 계층이 만든 안전한 한 줄
-/// 문구와 상태만 전달합니다. `line`은 작업 표시줄 상세 툴팁에 추가할 때 사용합니다.
+/// Exposes the result of the calculation engine to the UI renderer, transmitting only the safe
+/// single-line text and state created by the application layer. The `line` is used when adding to
+/// the detailed tooltip in the taskbar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ForecastView {
-    /// 예측을 표시하지 않는 상태입니다.
+    /// Indicates a state where the depletion forecast is not displayed.
     Hidden,
-    /// 아직 표본을 수집 중인 상태입니다.
+    /// Represents the state where samples are still being collected.
     Collecting { line: String },
-    /// 관측 활동이 부족해 소진 시각을 계산할 수 없는 상태입니다.
+    /// Indicates a state where the depletion visualization cannot be calculated due to insufficient
+    /// observation activity.
     InsufficientActivity { line: String },
-    /// 소진 예측을 표시할 수 있는 상태입니다.
+    /// Represents a state where the depletion forecast can be displayed.
     ForecastAvailable { line: String },
-    /// 현재 사용량이 한도에 도달한 상태입니다.
+    /// Indicates a state where the current usage has reached the limit.
     AlreadyExhausted { line: String },
-    /// 마지막 표본이 오래되어 예측을 숨기거나 상태만 표시하는 상태입니다.
+    /// Represents a state where the last sample is outdated, hiding the forecast or only displaying
+    /// the state.
     Stale { line: String },
-    /// 표본 검증에 실패해 예측할 수 없는 상태입니다.
+    /// Indicates a state where sample validation has failed, making it impossible to predict.
     Invalid { line: String },
 }
 
 impl ForecastView {
-    /// 툴팁에 추가할 지역화 문구를 반환합니다.
+    /// Returns the localized text string to be added to the tooltip.
     pub fn line(&self) -> Option<&str> {
         match self {
             Self::Hidden => None,
@@ -435,25 +442,27 @@ impl ForecastView {
     }
 }
 
-/// 프로필 목록에서 사용량 진행 상태의 표시 색상을 선택하는 기준입니다.
+/// Defines the criteria for selecting the display color of the usage progress status from the
+/// profile list.
 ///
-/// 입력 사용률은 원본 사용량 창의 값이며, 70%와 90% 경계에서 각각 경고와 위험 상태로
-/// 전환됩니다. 이 기준은 전역 `UsageLevel`의 임계값을 변경하지 않습니다.
+/// The input usage value is the value of the original usage window, and it transitions to warning
+/// and danger states respectively at boundaries of 70% and 90%. This criterion does not change the
+/// global `UsageLevel` threshold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileUsageStatus {
-    /// 사용률이 70% 미만인 정상 상태입니다.
+    /// Represents a healthy usage state where the usage rate is below 70%.
     Healthy,
-    /// 사용률이 70% 이상 90% 미만인 주의 상태입니다.
+    /// Represents a warning state where the usage rate is above 70% and below 90%.
     Warning,
-    /// 사용률이 90% 이상인 위험 상태입니다.
+    /// Represents a critical state where the usage rate is above 90%.
     Critical,
 }
 
 impl ProfileUsageStatus {
-    /// 원본 사용률을 프로필 행의 표시 상태로 변환합니다.
+    /// Converts the original usage rate into the display status of the profile row.
     ///
-    /// `used_percent`는 유효성이 검증된 사용량 창에서 받은 값이어야 하며, 반환값은 프로필
-    /// 관리자 진행 표시의 색상 선택에만 사용합니다.
+    /// The `used_percent` value must come from a validated usage window, and the return value is
+    /// used only for selecting the color of the profile manager's progress display.
     pub fn from_used_percent(used_percent: f64) -> Self {
         if used_percent >= 90.0 {
             Self::Critical
@@ -498,127 +507,134 @@ mod tests {
     }
 }
 
-/// 프로필 관리 화면에 전달할 사용량과 메모리 전용 로그인 이메일입니다.
+/// The email for usage and memory-only login is passed to the UsageProfileView struct.
 ///
-/// `account_email`은 관리자 화면에서만 표시하고 파일·로그에 기록하지 않습니다. 내부 경로와
-/// 인증 토큰은 포함하지 않으며 `id`는 UI 동작을 런타임 프로필에 연결하는 데만 사용합니다.
+/// The `account_email` is displayed only on the admin screen and is not written to files or logs.
+/// It does not include internal paths or authentication tokens, and the `id` is used only to
+/// connect the runtime profile to the UI action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageProfileView {
-    /// 마지막 유효한 조회에서 확인한 이메일입니다. 로그인 필요·오래된 조회 상태에는 없습니다.
+    /// The email verified in the last valid query. It is not present in login required or stale
+    /// query states.
     pub account_email: Option<crate::AccountEmail>,
-    /// 설정과 폴링 상태를 연결하는 안정적인 프로필 식별자입니다.
+    /// A stable profile identifier that connects settings and polling status.
     pub id: UsageProfileId,
-    /// 사용자에게 표시할 지역화 또는 검증된 프로필 이름입니다.
+    /// The localized or validated profile name to be displayed to the user.
     pub label: String,
-    /// 사용량 또는 로그인 상태를 요약한 지역화 문구입니다.
+    /// A localized phrase summarizing usage or login status.
     pub summary: String,
-    /// 리셋권·단기·주간 한도를 한 줄로 요약한 지역화 문구입니다.
+    /// Summarizes reset limits, short-term, and weekly limits in localized text.
     ///
-    /// 사용량을 확인할 수 없거나 로그인이 필요한 경우에는 빈 문자열이며, 계정 식별자나 인증
-    /// 정보는 포함하지 않습니다.
+    /// An empty string when usage cannot be checked or when login is required; does not include
+    /// account identifiers or authentication information.
     pub details: String,
-    /// 현재 위젯이 이 프로필의 사용량을 표시하는지 나타냅니다.
+    /// Indicates whether this profile is displaying the current usage of this profile.
     pub selected: bool,
-    /// 이 프로필에 Codex 로그인이 필요한지 나타냅니다.
+    /// Indicates whether Codex login is required for this profile.
     pub login_required: bool,
-    /// 프로필 행의 진행 표시를 위한 반올림된 사용률입니다.
+    /// Rounded usage for the progress indicator of the profile row.
     ///
-    /// 로그인 필요, 초기 로딩 또는 사용량 부재 상태에서는 가짜 진행 표시를 막기 위해 `None`입니다.
+    /// `used_percent` is `None` when login is required, during initial loading, or when there is no
+    /// usage.
     pub used_percent: Option<u8>,
-    /// 프로필 행의 진행 표시 색상에 사용하는 사용률 상태입니다.
+    /// The usage status used for the progress indicator color of the profile row.
     ///
-    /// `used_percent`와 함께 제공되며, 진행 표시가 없을 때는 `None`입니다.
+    /// `used_percent` accompanies this, and is `None` when there is no progress indicator.
     pub usage_status: Option<ProfileUsageStatus>,
-    /// 앱이 격리 저장소를 관리하는 프로필인지 나타냅니다.
+    /// Indicates whether the app manages a profile using an isolated storage.
     pub managed: bool,
 }
 
-/// 작업 표시줄이 표현하는 조회 상태입니다.
+/// The query state represented by the taskbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WidgetDataState {
-    /// 첫 사용량을 불러오는 중입니다.
+    /// Loading initial usage.
     Loading,
-    /// 표시 가능한 최신 또는 보존 데이터가 있습니다.
+    /// Available latest or preserved data is present.
     Ready,
-    /// 최근 사용량 조회가 실패했습니다.
+    /// Recent usage retrieval failed.
     Error,
 }
 
-/// 위젯 상태점과 호버 설명에 사용하는 소비 속도 표시 상태입니다.
+/// The consumption pace state used for the widget state point and hover description.
 ///
-/// 계산 엔진의 수치를 Win32 렌더러에 노출하지 않고, 렌더러가 점의 형태와 색상만 선택할 수
-/// 있도록 제한합니다.
+/// Limits the renderer to selecting only the shape and color of the point, without exposing
+/// numerical values from the compute engine to Win32.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConsumptionPaceState {
-    /// 초기화까지 사용할 수 있는 속도보다 충분히 느립니다.
+    /// Slower than the speed available for initialization.
     Comfortable,
-    /// 초기화까지 사용할 수 있는 속도의 절반 이상입니다.
+    /// Halfway between the speed available for initialization and the speed used for
+    /// initialization.
     Normal,
-    /// 현재 속도가 초기화까지 사용할 수 있는 속도 이상입니다.
+    /// The current speed is above the speed available for initialization.
     Fast,
-    /// 표본 수 또는 관측 시간이 아직 부족합니다.
+    /// Insufficient sample size or observation time.
     Measuring,
-    /// 사용량 변화가 작아 소비 속도를 계산할 수 없습니다.
+    /// Usage change is too small to calculate the consumption pace.
     InsufficientActivity,
-    /// 최신 사용량이나 초기화 시각이 없어 판단할 수 없습니다.
+    /// Lack of latest usage or initialization timestamp, making judgment impossible.
     Unavailable,
-    /// 사용량 소진 예측 기능이 꺼져 있습니다.
+    /// The usage depletion prediction feature is disabled.
     Disabled,
-    /// 현재 사용량 창의 한도가 이미 소진되었습니다.
+    /// The limit of the current usage window has already been exhausted.
     Exhausted,
 }
 
-/// 위젯이 소비 속도를 설명하는 지역화된 표시 모델입니다.
+/// The localized display model that the widget uses to describe the consumption pace.
 ///
-/// `summary`와 선택적 `detail`은 호버 툴팁에만 표시하며, `state`는 상태점 렌더링에만
-/// 사용합니다. 원본 표본이나 계정 정보는 포함하지 않습니다.
+/// The `summary` and optional `detail` fields are displayed in the hover tooltip, and the `state`
+/// field is used only for state point rendering. The original sample or account information is not
+/// included.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConsumptionPaceView {
-    /// 상태점 렌더링에 사용할 소비 속도 상태입니다.
+    /// Consumption pace state used for state point rendering.
     pub state: ConsumptionPaceState,
-    /// 호버 툴팁의 첫 줄에 표시할 짧은 설명입니다.
+    /// A short description displayed on the first line of the hover tooltip.
     pub summary: String,
-    /// 준비된 측정치의 관측량과 초기화 시 예상 결과입니다.
+    /// The observed measurement of the prepared metric and the expected result at initialization.
     pub detail: Option<String>,
 }
 
-/// Windows UI가 렌더링하는 불변 상태 복사본입니다.
+/// An immutable copy of the state rendered by the Windows UI.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WidgetViewModel {
-    /// 플로팅 위젯에 항상 표시할 선택된 사용량 프로필 이름입니다.
+    /// The selected usage profile name always displayed on the floating widget.
     pub usage_profile_label: String,
-    /// 주 사용량 행입니다.
+    /// The primary usage row.
     pub primary: Option<UsageRowView>,
-    /// 보조 사용량 행입니다.
+    /// The secondary usage row.
     pub secondary: Option<UsageRowView>,
-    /// 새로 고침 또는 오류 상태 문자열입니다.
+    /// The status string for refresh or error states.
     pub status: String,
-    /// 마지막 성공 시각 문자열입니다.
+    /// The last successful timestamp string.
     pub last_success: String,
-    /// 오래된 정보인지 나타냅니다.
+    /// Indicates whether the information is stale.
     pub is_stale: bool,
-    /// 위젯이 사용량 대신 남은 사용량을 표시하는지 나타냅니다.
+    /// Indicates whether the widget displays remaining usage instead of usage.
     pub show_remaining_percent: bool,
-    /// 작업 표시줄의 고정 주간 레이블입니다.
+    /// The fixed weekly label in the taskbar.
     pub taskbar_label: String,
-    /// 작업 표시줄에 연결할 상세 툴팁 문구입니다.
+    /// The detailed tooltip text to associate with the taskbar.
     pub taskbar_tooltip: String,
-    /// 트레이 메뉴와 툴팁에 표시할 리셋권 요약 문구입니다.
+    /// The reset credit summary text displayed in the tray menu and tooltip.
     pub reset_credits_text: Option<String>,
-    /// 작업 표시줄의 로딩·정상·오류 표현 상태입니다.
+    /// The data state for the taskbar, representing loading, normal, or error states.
     pub data_state: WidgetDataState,
-    /// 상태점과 호버 툴팁에 표시할 소비 속도입니다.
+    /// Consumption pace view displayed in the state point and hover tooltip.
     pub consumption_pace: ConsumptionPaceView,
-    /// 최근 14일 동안 표시 가능한 사용량 창에서 관측된 일별 사용률 증가량입니다.
+    /// The daily usage increase over the last 14 days, visible in the usage chart.
     pub daily_usage: Vec<DailyUsage>,
-    /// app-server가 반환한 최근 14일의 실제 토큰 사용량입니다.
+    /// The actual token usage for the last 14 days returned by the app-server.
     pub daily_token_usage: Vec<DailyTokenUsage>,
 }
 
-/// Codex app-server가 제공한 ChatGPT 브라우저 로그인 URL인지 확인합니다.
+/// The function `is_valid_chatgpt_login_url` checks if the URL is provided by the Codex app-server
+/// for ChatGPT browser login.
 ///
-/// HTTPS와 허용된 OpenAI 도메인만 허용하며, URL의 쿼리 문자열은 로컬 콜백 정보를 포함할 수 있어
-/// 유지합니다. 인증 URL은 사용자에게 표시하거나 로그에 남기지 않아야 합니다.
+/// The function `is_valid_chatgpt_login_url` allows only HTTPS and permitted OpenAI domains, and
+/// preserves the query string to contain local callback information. The authentication URL must
+/// not be displayed to the user or logged.
 pub fn is_valid_chatgpt_login_url(url: &str) -> bool {
     if url.len() > 8 * 1024 || url.contains(['\r', '\n', '\0']) {
         return false;
@@ -636,45 +652,47 @@ pub fn is_valid_chatgpt_login_url(url: &str) -> bool {
     )
 }
 
-/// 메뉴 체크 상태와 창 정책에 필요한 비민감 설정 복사본입니다.
+/// The UI settings struct, containing the state of menu checks and non-sensitive settings required
+/// by the window policy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UiSettings {
-    /// 위젯 표시 여부입니다.
+    /// Indicates whether the widget is visible.
     pub widget_visible: bool,
-    /// 자동 갱신 간격입니다.
+    /// The automatic refresh interval in minutes.
     pub refresh_interval_minutes: u32,
-    /// Windows 자동 시작 여부입니다.
+    /// Indicates whether Windows starts automatically.
     pub start_with_windows: bool,
-    /// 자동 시작 시 표시 방식입니다.
+    /// Specifies the startup view method.
     pub startup_view: StartupView,
-    /// 자동 인증 갱신 여부입니다.
+    /// Indicates whether automatic authentication refresh is enabled.
     pub auto_auth_refresh: bool,
-    /// 언어 선택입니다.
+    /// Selects the language preference.
     pub language: LanguagePreference,
-    /// 자동 선택을 해석한 실제 표시 언어입니다.
+    /// Represents the actual language displayed based on the resolved selection.
     pub resolved_language: Language,
-    /// 작업 표시줄 논리 픽셀 오프셋입니다.
+    /// Specifies the taskbar pixel offset.
     pub taskbar_offset: i32,
-    /// 다중 모니터에서 작업표시줄 위젯을 표시할 범위입니다.
+    /// Defines the display mode for taskbar widgets on multi-monitor setups.
     pub taskbar_display_mode: TaskbarDisplayMode,
-    /// 사용자에게 표시할 업데이트 검사 상태입니다.
+    /// Indicates the update status to display to the user.
     pub update_status: crate::UpdatePresentationStatus,
-    /// 위젯 숫자를 남은 한도(%)로 표시할지 여부입니다.
+    /// Determines whether to display the remaining percentage of usage limits.
     pub show_remaining_percent: bool,
-    /// 사용량 소진 예측 기록과 표시가 활성화되어 있는지 여부입니다.
+    /// Enables the tracking and display of usage forecast predictions.
     pub usage_forecast_enabled: bool,
-    /// Codex 로그인이 필요해 트레이 메뉴에 로그인 동작을 표시할지 여부입니다.
+    /// Determines whether to display a login action in the tray menu if Codex login is required.
     pub login_required: bool,
-    /// 트레이와 프로필 관리 UI에 표시할 비민감 프로필 목록입니다.
+    /// Lists the non-sensitive usage profiles to display in the tray and profile management UI.
     pub usage_profiles: Vec<UsageProfileView>,
-    /// 프로필 설정 변경이 저장 워커에서 완료되기를 기다리는지 나타냅니다.
+    /// Indicates whether the usage profile mutation is pending from the saved worker.
     pub usage_profile_mutation_pending: bool,
 }
 
-/// 작업 표시줄 상세 툴팁 앞에 선택 프로필 이름을 추가합니다.
+/// Adds the selected profile name to the front of the taskbar tooltip.
 ///
-/// `usage_profile_label`은 이미 검증되거나 지역화된 표시 이름이고 `details`는 기존 사용량
-/// 툴팁입니다. 반환 문자열에는 로그인 범위, 프로필 경로나 계정 식별 정보가 추가되지 않습니다.
+/// The `usage_profile_label` is a validated or localized display name, and `details` is the
+/// existing usage tooltip. The returned string does not include login scope, profile path, or
+/// account identifier information.
 pub fn profile_taskbar_tooltip(
     usage_profile_label: &str,
     details: &str,
@@ -686,33 +704,35 @@ pub fn profile_taskbar_tooltip(
     )
 }
 
-/// 플랫폼 메시지 루프가 애플리케이션 상태와 통신하는 최소 경계입니다.
+/// Represents the minimum boundary for the platform message loop to communicate with the
+/// application state.
 pub trait UiBackend {
-    /// UI 타이머의 `now`를 기준으로 만료된 백그라운드 작업을 예약합니다.
-    /// 네트워크 I/O는 작업자에서 수행하며 숨겨진 위젯에서도 호출해야 합니다.
+    /// Reserves expired background tasks based on the `now` of the UI timer. Network I/O is
+    /// performed on the worker and must be called from hidden widgets.
     fn poll_background_tasks(&mut self, _now: std::time::SystemTime) {}
 
     /// Signals a self-update helper only after the tray and initial windows are ready.
     fn signal_restart_ready(&mut self) -> std::io::Result<()> {
         Ok(())
     }
-    /// 최신 렌더링 복사본을 반환합니다.
+    /// Returns the latest rendering copy.
     fn snapshot(&self) -> WidgetViewModel;
-    /// 현재 메뉴 및 창 설정 복사본을 반환합니다.
+    /// Returns a copy of the current menu and window settings.
     fn settings(&self) -> UiSettings;
-    /// UI 스레드가 사용자에게 표시할 수동 업데이트 결과를 한 번 꺼냅니다.
+    /// Retrieves a manual update result that the UI thread can display to the user.
     ///
-    /// 백엔드는 네트워크 작업을 수행하지 않으며, 반환된 알림은 네이티브 소유 창에서 대화상자로
-    /// 표시한 뒤 다시 반환하지 않아야 합니다.
+    /// The backend does not perform network operations, and the returned notification must be
+    /// displayed in a native owner window dialog after being returned.
     fn take_update_notice(&self) -> Option<crate::UpdateCheckNotice> {
         None
     }
-    /// UI 동작을 처리하고 갱신된 설정을 반환합니다.
+    /// Handles UI actions and returns the updated settings.
     fn dispatch(&mut self, action: UiAction) -> UiSettings;
-    /// 사용자가 선택 프로필을 확인한 로그인 동작을 처리하고 갱신된 설정을 반환합니다.
+    /// Handles the login action when the user confirms the selected profile and returns the updated
+    /// settings.
     ///
-    /// 네이티브 UI는 표시 이름과 CLI·IDE 비변경 안내를 보여 준 뒤에만 호출해야 합니다. 기본
-    /// 구현은 기존 backend 호환성을 위해 `dispatch`에 위임합니다.
+    /// Native UI should only call after displaying the name and CLI/IDE non-mutable guidance. The
+    /// default implementation delegates to `dispatch` for existing backend compatibility.
     fn dispatch_confirmed_profile_login(&mut self, action: UiAction) -> UiSettings {
         self.dispatch(action)
     }

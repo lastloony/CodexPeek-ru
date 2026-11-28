@@ -1,4 +1,4 @@
-//! 사용량 프로필 관리 대화상자의 플랫폼 독립 계약입니다.
+//! The platform-independent contract for the usage profile management dialog.
 
 use std::io;
 
@@ -12,10 +12,10 @@ use super::UsageProfileView;
 #[cfg(windows)]
 mod platform;
 
-/// 작업 표시줄을 제외한 모니터 작업 영역의 화면 좌표 범위입니다.
+/// The screen coordinate range for monitor work areas, excluding the taskbar.
 ///
-/// `right`와 `bottom`은 Win32 `RECT`와 같이 배타적 경계이며, 음수 좌표 모니터도 그대로
-/// 표현합니다.
+/// The `right` and `bottom` boundaries are exclusive, as in a Win32 `RECT` , and also support
+/// monitors with negative coordinates.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogWorkArea {
     left: i32,
@@ -25,7 +25,7 @@ pub struct DialogWorkArea {
 }
 
 impl DialogWorkArea {
-    /// Win32 작업 영역 사각형에서 대화상자 배치 계산용 값을 만듭니다.
+    /// Creates values for popup placement calculation from the Win32 work area rectangle.
     pub const fn new(left: i32, top: i32, right: i32, bottom: i32) -> Self {
         Self {
             left,
@@ -36,9 +36,10 @@ impl DialogWorkArea {
     }
 }
 
-/// 창의 외곽 크기를 물리 픽셀 단위로 보관합니다.
+/// Stores the outer size of the window in physical pixel units, including the frame and caption.
 ///
-/// 프레임과 캡션을 포함한 크기를 사용하므로 클라이언트 영역 크기로 대체하면 안 됩니다.
+/// Do not replace the client area size with the size of the outer dimensions of the dialog, as it
+/// includes the frame and caption.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogWindowSize {
     width: i32,
@@ -46,13 +47,13 @@ pub struct DialogWindowSize {
 }
 
 impl DialogWindowSize {
-    /// 대화상자 외곽의 너비와 높이로 크기 값을 만듭니다.
+    /// Creates size values from the width and height of the dialog's outer boundary.
     pub const fn new(width: i32, height: i32) -> Self {
         Self { width, height }
     }
 }
 
-/// 대화상자의 좌상단 화면 좌표입니다.
+/// The screen coordinates of the top-left corner of the dialog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogOrigin {
     x: i32,
@@ -60,16 +61,17 @@ pub struct DialogOrigin {
 }
 
 impl DialogOrigin {
-    /// 화면 좌표를 대화상자의 새 좌상단 위치로 만듭니다.
+    /// Creates screen coordinates from the new top-left position of the dialog.
     pub const fn new(x: i32, y: i32) -> Self {
         Self { x, y }
     }
 }
 
-/// 작업 영역 안에서 대화상자의 외곽을 축별로 가운데 배치합니다.
+/// Centers the dialog box's perimeter within the specified work area.
 ///
-/// 계산은 `i64`로 수행해 다중 모니터의 음수 좌표에서도 오버플로를 피합니다. 창이 한 축에서
-/// 작업 영역보다 크면 크기를 바꾸지 않고 해당 축의 작업 영역 시작점에 고정합니다.
+/// Performs calculations using `i64` to avoid overflow issues even with negative coordinates on
+/// multi-monitor setups. If the window exceeds the work area in one axis, it does not resize and
+/// fixes the window's starting position to the work area's origin in that axis.
 pub fn centered_dialog_origin(
     work_area: DialogWorkArea,
     window_size: DialogWindowSize,
@@ -80,9 +82,10 @@ pub fn centered_dialog_origin(
     )
 }
 
-/// 한 축에서 대화상자 외곽의 시작 좌표를 계산합니다.
+/// Calculates the starting coordinates of the dialog box's perimeter in a given axis.
 ///
-/// 역전되거나 비어 있는 작업 영역과 음수 창 크기는 시작점으로 안전하게 처리합니다.
+/// Safely handles inverted or empty work areas, as well as windows with negative sizes, by treating
+/// them as the starting point.
 fn centered_dialog_axis(start: i32, end: i32, window_size: i32) -> i32 {
     let start = i64::from(start);
     let available = (i64::from(end) - start).max(0);
@@ -94,28 +97,30 @@ fn centered_dialog_axis(start: i32, end: i32, window_size: i32) -> i32 {
     (start + (available - window_size) / 2) as i32
 }
 
-/// 대화상자의 기준 모니터를 고르는 네이티브 배치 정책입니다.
+/// Implements the native layout policy for selecting the dialog box's base monitor.
 ///
-/// 소유자 창이 사라졌거나 크기가 없으면 `Cursor`를 사용해 보이지 않는 창 위치를 피합니다.
+/// Avoid using a `Cursor` when the owner window is gone or has no size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogMonitorAnchor {
-    /// 현재 커서가 있는 모니터의 작업 영역을 사용합니다.
+    /// Uses the work area of the monitor where the current cursor is located.
     Cursor,
-    /// 유효한 소유자 창이 있는 모니터의 작업 영역을 사용합니다.
+    /// Uses the work area of the monitor that has a valid owning window.
     Owner(windows::Win32::Foundation::HWND),
 }
 
-/// 프로필 관리자 창의 기준 모니터를 현재 커서로 선택합니다.
+/// Selects the base monitor for the profile manager window based on the current cursor.
 ///
-/// 이 선택은 Win32 조회나 창 이동을 수행하지 않으며, 실제 모니터 조회는 플랫폼 계층이 처리합니다.
+/// This selection does not perform Win32 lookups or window moves; platform-level layers handle
+/// actual monitor queries.
 pub const fn profile_manager_dialog_monitor_anchor() -> DialogMonitorAnchor {
     DialogMonitorAnchor::Cursor
 }
 
-/// 프로필 추가 창의 기준 모니터를 소유자 상태에 따라 선택합니다.
+/// Selects the base monitor for the add profile dialog based on the owner state.
 ///
-/// `owner_size`가 없거나 한 축이라도 0 이하이면 소유자가 더 이상 배치 기준으로 안전하지 않으므로
-/// 커서 모니터를 반환합니다. 호출자는 라이브 소유자의 외곽 크기만 전달해야 합니다.
+/// If `owner_size` is missing or any axis is 0 or less, the owner is no longer a safe basis for
+/// placement, so the cursor monitor is returned. The caller must only provide the live owner's
+/// perimeter dimensions.
 pub fn add_profile_dialog_monitor_anchor(
     owner: windows::Win32::Foundation::HWND,
     owner_size: Option<DialogWindowSize>,
@@ -133,37 +138,39 @@ pub fn add_profile_dialog_monitor_anchor(
     }
 }
 
-/// 메시지 상자가 가운데 배치 프로필 대화상자 경계를 사용할지, 일반 애플리케이션 경계를 사용할지
-/// 분류하는 경로입니다.
+/// This is the path for classifying whether to use the profile dialog's centered boundaries or the
+/// application's general boundaries.
 ///
-/// 각 경로는 기존 문구, 버튼 스타일, 반환값을 유지하면서 공통 가운데 배치 경계를 사용합니다.
+/// Each route uses the common centered route while maintaining existing text, button styles, and
+/// return values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileMessageRoute {
-    /// 프로필 관리자에서 안전한 작업 실패 오류를 표시합니다.
+    /// Displays a safe operation failure error from the profile manager.
     ManagerSafeError,
-    /// 프로필 추가 창에서 안전한 작업 실패 오류를 표시합니다.
+    /// Displays a safe operation failure error from the add prompt dialog.
     AddPromptSafeError,
-    /// 관리자 또는 추가 창에서 이름 검증 경고를 표시합니다.
+    /// Displays a validation warning for name verification.
     ValidationWarning,
-    /// 관리 프로필 삭제 확인을 표시합니다.
+    /// Displays a delete confirmation for profile deletion.
     DeleteConfirmation,
-    /// 선택하거나 새로 추가한 프로필의 로그인 확인을 표시합니다.
+    /// Displays a login confirmation for newly selected or added profiles.
     LoginConfirmation,
-    /// 네이티브 UI 액션 처리 중 프로필 작업 실패 오류를 표시합니다.
+    /// Displays an operation failure error for native UI action processing during profile
+    /// operations.
     NativeOperationError,
 }
 
-/// 사용량 프로필 메시지 상자의 화면 배치 계약입니다.
+/// Defines the screen placement contract for usage profiles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileMessagePlacement {
-    /// 선택한 모니터의 작업 영역 가운데에 배치합니다.
+    /// Centers the dialog box's perimeter within the work area of the selected monitor.
     Centered,
 }
 
-/// 프로필 메시지 경로에 적용할 화면 배치 계약을 반환합니다.
+/// Returns the screen placement contract to apply to the profile message route.
 ///
-/// `route`는 메시지의 호출 출처이며, 반환값은 플랫폼 코드가 실제 메시지 상자 경계를 선택할 때
-/// 사용합니다. 이 함수는 Win32 호출이나 I/O를 수행하지 않습니다.
+/// `route` is the call chain of the message, and the return value is used by the platform code when
+/// it selects the actual message box boundaries. This function does not perform Win32 calls or I/O.
 pub const fn profile_message_placement(route: ProfileMessageRoute) -> ProfileMessagePlacement {
     match route {
         ProfileMessageRoute::ManagerSafeError
@@ -175,106 +182,114 @@ pub const fn profile_message_placement(route: ProfileMessageRoute) -> ProfileMes
     }
 }
 
-/// 한 번의 `MessageBoxW` 활성화에서 사용할 복사 가능한 가운데 배치 요청입니다.
+/// A copyable centered message box request to be used once during `MessageBoxW` activation.
 ///
-/// 메시지 루프 안으로 Rust 참조를 가져가지 않도록 호출 전에 해석한 작업 영역만 보관합니다.
+/// Stores only the interpreted work area before calling to avoid Rust references being taken within
+/// the message loop.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct CenteredMessageBoxRequest {
     work_area: DialogWorkArea,
 }
 
 impl CenteredMessageBoxRequest {
-    /// 조회가 끝난 모니터 작업 영역으로 한 번 소비할 요청을 만듭니다.
+    /// Creates a request to consume a monitor work area that was finished querying.
     const fn new(work_area: DialogWorkArea) -> Self {
         Self { work_area }
     }
 }
 
-/// 현재 스레드의 메시지 상자 가운데 배치 요청과 중첩 호출 복원 상태를 관리합니다.
+/// Manages the nested call restore state of the current thread's centered message box request.
 ///
-/// 설치 시 이전 요청을 값으로 반환하고, 활성화 훅은 `consume`으로 현재 요청을 정확히 한 번
-/// 가져갑니다. 호출 종료 시 반환받은 값을 `restore`해야 바깥쪽 중첩 호출의 상태가 보존됩니다.
+/// Installing the request returns the previous one by value. The activation hook uses `consume` to
+/// take the current request exactly once. Use `restore` with the returned value when the call ends
+/// to preserve the outer nested call's state.
 #[derive(Debug, Default)]
 struct CenteredMessageBoxRequestState {
     current: Option<CenteredMessageBoxRequest>,
 }
 
 impl CenteredMessageBoxRequestState {
-    /// 새 요청을 설치하고 중첩 호출 종료 시 복원할 이전 요청을 반환합니다.
+    /// Installs a new request and returns the previous request to restore upon termination of the
+    /// nested call.
     fn install(&mut self, request: CenteredMessageBoxRequest) -> Option<CenteredMessageBoxRequest> {
         self.current.replace(request)
     }
 
-    /// 현재 요청을 값으로 꺼내며, 같은 활성화 요청에서 다시 호출하면 `None`을 반환합니다.
+    /// Retrieves the centered message box request as a value, and if the same activated request is
+    /// called again, it returns `None` .
     fn consume(&mut self) -> Option<CenteredMessageBoxRequest> {
         self.current.take()
     }
 
-    /// 중첩 메시지 상자 호출 전에 저장한 요청 상태를 복원합니다.
+    /// Restores the request state that was saved before the centered message box call.
     fn restore(&mut self, previous: Option<CenteredMessageBoxRequest>) {
         self.current = previous;
     }
 }
 
-/// 40개 유니코드 스칼라 프로필 이름을 손실 없이 보관하는 최대 UTF-16 코드 단위 수입니다.
+/// The maximum number of UTF-16 code units to store a scalar profile name without loss, which is
+/// 80.
 ///
-/// 모든 스칼라가 보조 평면 문자여도 각각 서로게이트 쌍 두 단위를 사용하므로 80단위면 공용
-/// `normalize_profile_label` 제한을 자르지 않고 수용합니다. 네이티브 edit 버퍼는 널 종료를 위해
-/// 한 단위를 추가로 확보해야 합니다.
+/// Since all scalars are auxiliary plane characters and each uses a two-unit surrogate pair, 80
+/// units are sufficient to accommodate the `normalize_profile_label` limit without cutting it, and
+/// an additional unit is required to secure the native edit buffer for null termination.
 pub const PROFILE_LABEL_MAX_UTF16_UNITS: usize = 80;
 
-/// 프로필 관리 대화상자가 애플리케이션 계층에 전달하는 변경 요청입니다.
+/// The change request that the profile management dialog passes to the application layer.
 ///
-/// 문자열은 공용 프로필 이름 검증을 통과한 값만 포함하며, 실제 파일·설정·로그인 I/O는
-/// 이 타입을 소비하는 백그라운드 애플리케이션 계층에서 수행해야 합니다.
+/// Strings only contain values that have passed public profile name validation, and actual file,
+/// configuration, and login I/O must be performed by the background application layer that consumes
+/// this type.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfileDialogAction {
-    /// 검증된 표시 이름으로 관리 프로필을 추가합니다.
+    /// Adds a managed profile with the specified display name.
     Add(String),
-    /// 지정한 사용량 프로필(시스템 또는 관리)의 표시 이름을 변경합니다.
+    /// Renames the display name of a specified usage profile (system or managed).
     Rename(UsageProfileId, String),
-    /// 지정한 프로필의 브라우저 로그인을 요청합니다.
+    /// Requests a browser login for the specified usage profile.
     Login(UsageProfileId),
-    /// 지정한 프로필의 로그아웃을 요청합니다.
+    /// Requests a logout for the specified usage profile.
     Logout(UsageProfileId),
-    /// 지정한 관리 프로필의 삭제를 요청합니다.
+    /// Requests the deletion of a specified managed profile.
     Delete(UsageProfileId),
 }
 
-/// 선택한 프로필에서 대화상자가 제공할 수 있는 명령입니다.
+/// The command that the dialog provides from the selected profile.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileDialogCommand {
-    /// 표시 이름을 변경합니다.
+    /// Renames the display name.
     Rename,
-    /// 브라우저 로그인을 시작합니다.
+    /// Starts a browser login.
     Login,
-    /// 현재 프로필에서 로그아웃합니다.
+    /// Logs out from the current profile.
     Logout,
-    /// 관리 프로필을 삭제합니다.
+    /// Deletes a managed profile.
     Delete,
 }
 
-/// 네이티브 프로필 관리자에 생성되는 변경 컨트롤의 역할입니다.
+/// The role of the change control generated by the native profile manager.
 ///
-/// `AddBelowList`는 목록 바로 아래의 작은 추가 버튼이고, 나머지 항목은 하단 작업 행에
-/// 배치됩니다. 이 계약은 플랫폼 구현과 결정적 테스트가 같은 컨트롤 구성을 사용하게 합니다.
+/// `AddBelowList` is a small add button directly below the list, and the remaining items are placed
+/// in the bottom task row. This contract ensures that the platform implementation and deterministic
+/// testing use the same control configuration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileManagerControl {
-    /// 프로필 목록 바로 아래에서 추가 입력창을 엽니다.
+    /// Opens an input field directly below the profile list.
     AddBelowList,
-    /// 선택한 프로필의 표시 이름을 변경합니다.
+    /// Changes the display name of the selected profile.
     Rename,
-    /// 선택한 프로필의 브라우저 로그인을 요청합니다.
+    /// Requests a browser login for the selected management profile.
     Login,
-    /// 선택한 관리 프로필에서 로그아웃합니다.
+    /// Logs out of the selected management profile.
     Logout,
-    /// 선택한 관리 프로필을 삭제합니다.
+    /// Deletes the selected management profile.
     Delete,
 }
 
-/// 프로필 관리자가 생성하는 컨트롤 역할과 순서를 정의합니다.
+/// Defines the control roles and order generated by the profile manager.
 ///
-/// 추가는 목록 아래에만 존재하며, 하단 행에는 이름 변경·로그인·로그아웃·삭제만 배치됩니다.
+/// Adds are only present below the list, and the bottom row contains only rename, login, logout,
+/// and delete operations.
 pub const PROFILE_MANAGER_CONTROLS: [ProfileManagerControl; 5] = [
     ProfileManagerControl::AddBelowList,
     ProfileManagerControl::Rename,
@@ -283,23 +298,26 @@ pub const PROFILE_MANAGER_CONTROLS: [ProfileManagerControl; 5] = [
     ProfileManagerControl::Delete,
 ];
 
-/// 프로필 관리자 컨트롤의 화면 문구와 보조 설명입니다.
+/// The screen text and auxiliary description for the profile manager control.
 ///
-/// `visible_text`는 네이티브 컨트롤에 직접 표시하고, `accessible_description`은 화면 문구만으로
-/// 목적을 알기 어려운 컨트롤의 지역화된 tooltip 또는 동등한 접근성 이름에 사용합니다.
+/// `visible_text` is displayed directly on the native control, and `accessible_description` is used
+/// for the localized tooltip or equivalent accessibility name when the purpose is not clear only
+/// from the screen text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProfileManagerControlSpec {
-    /// 컨트롤에 표시할 지역화된 화면 문구입니다.
+    /// The localized screen text to be displayed on the control.
     pub visible_text: &'static str,
-    /// tooltip 또는 동등한 접근성 표면에 제공할 지역화된 설명입니다.
+    /// The localized description to be provided in the tooltip or equivalent accessibility surface.
     pub accessible_description: Option<&'static str>,
 }
 
-/// 프로필 관리자와 추가 대화상자의 작업 버튼 문구를 실제 표시 순서로 반환합니다.
+/// Returns the button label sequence for the profile dialog in the actual display order,
+/// considering the language.
 ///
-/// `language`에 해당하는 Rename, Login, Logout, Delete, Add, Cancel 문구를 반환하며 I/O나
-/// 전역 상태 변경은 수행하지 않습니다. 플랫폼 구현은 글꼴 측정과 컨트롤 생성 모두 이 배열을
-/// 사용해야 하므로 표시 문자열과 레이아웃 입력이 서로 달라지지 않습니다.
+/// Returns the Rename, Login, Logout, Delete, Add, and Cancel strings corresponding to `language` ,
+/// without performing I/O or global state changes. The platform implementation must use this array
+/// for both font measurement and control creation, so the display string and layout input do not
+/// differ.
 pub fn profile_dialog_button_labels(language: Language) -> [&'static str; 6] {
     [
         localized_text(LocalizationKey::UsageProfileRename, language),
@@ -311,10 +329,11 @@ pub fn profile_dialog_button_labels(language: Language) -> [&'static str; 6] {
     ]
 }
 
-/// 관리자 컨트롤 역할을 화면 문구와 접근성 설명으로 변환합니다.
+/// Transforms the manager control into screen text and accessibility description.
 ///
-/// `language`의 기존 지역화 표를 사용하며 I/O를 수행하지 않습니다. 목록 아래 추가 컨트롤은
-/// 화면에는 `+`만 유지하고 `MenuAddUsageProfile` 문구를 보조 설명으로 제공합니다.
+/// Uses the existing localization table of `language` without performing I/O. The additional
+/// control below the list maintains `+` in the screen and provides `MenuAddUsageProfile` as the
+/// auxiliary description.
 pub fn profile_manager_control_spec(
     control: ProfileManagerControl,
     language: Language,
@@ -340,11 +359,12 @@ enum ProfileManagerDialogPhase {
     Closed,
 }
 
-/// 프로필 관리자와 소유 추가 입력창 사이의 단일 중첩 전이를 관리합니다.
+/// Manages the single nested transition between the profile manager and the add input field.
 ///
-/// 관리자가 활성 상태일 때만 추가 입력창을 열 수 있고, 입력창이 열린 동안 두 번째 자식이나
-/// 관리자 명령을 거부합니다. 취소는 관리자를 다시 활성 상태로 만들며, 제출은 정확히 한 개의
-/// 검증된 Add 작업을 보관하고 관리자를 닫을 상태로 전환합니다.
+/// The add input field can only be opened when the manager is active, and during the opening of the
+/// input field, the second child or manager command is rejected. Cancellation returns the manager
+/// to the active state, and submission retains exactly one validated Add operation and transitions
+/// the manager to a state for closing.
 #[derive(Clone, Debug)]
 pub struct ProfileManagerDialogState {
     phase: ProfileManagerDialogPhase,
@@ -352,7 +372,7 @@ pub struct ProfileManagerDialogState {
 }
 
 impl ProfileManagerDialogState {
-    /// 작업 결과가 없는 활성 관리자 상태를 만듭니다.
+    /// Creates an active manager state without a result.
     pub const fn new() -> Self {
         Self {
             phase: ProfileManagerDialogPhase::Live,
@@ -360,14 +380,16 @@ impl ProfileManagerDialogState {
         }
     }
 
-    /// 관리자가 현재 사용자 명령을 받을 수 있는지 반환합니다.
+    /// Returns whether the manager currently accepts user commands.
     pub const fn accepts_manager_commands(&self) -> bool {
         matches!(self.phase, ProfileManagerDialogPhase::Live)
     }
 
-    /// 추가가 활성화되고 다른 자식이 없을 때만 추가 입력창 시작을 기록합니다.
+    /// Records the start of the add prompt only when add is enabled and there are no other
+    /// children.
     ///
-    /// 시작에 성공하면 입력창 완료 전까지 관리자 명령과 추가 입력창 재진입을 거부합니다.
+    /// If the start is successful, the input field rejects the manager commands and re-entry of the
+    /// add input field until completion.
     pub fn begin_add_prompt(&mut self, add_enabled: bool) -> bool {
         if !add_enabled || !self.accepts_manager_commands() {
             return false;
@@ -376,10 +398,10 @@ impl ProfileManagerDialogState {
         true
     }
 
-    /// 열린 추가 입력창의 결과를 관리자 상태에 한 번 반영합니다.
+    /// Reflects the result of the opened add input field once in the manager state.
     ///
-    /// `None`은 작업 없이 활성 관리자로 복귀합니다. Add 작업은 관리자를 닫을 상태로 전환하고
-    /// 한 번만 꺼낼 수 있게 보관합니다. 열린 자식이 없거나 Add 이외 작업이면 거부합니다.
+    /// `None` indicates a return to the active manager without a task. The Add operation
+    /// transitions the manager to a state for closing and retains it only once.
     pub fn finish_add_prompt(&mut self, result: Option<ProfileDialogAction>) -> bool {
         if self.phase != ProfileManagerDialogPhase::AddPromptActive {
             return false;
@@ -401,9 +423,9 @@ impl ProfileManagerDialogState {
         }
     }
 
-    /// 활성 관리자를 지정 작업으로 닫고 결과를 한 번 보관합니다.
+    /// Closes the manager with the specified action and stores the result once.
     ///
-    /// 자식 입력창이 열렸거나 이미 닫힌 상태이면 작업을 거부합니다.
+    /// The child input window is closed or already closed; the operation is rejected.
     pub(crate) fn close_with_action(&mut self, action: ProfileDialogAction) -> bool {
         if !self.accepts_manager_commands() {
             return false;
@@ -413,7 +435,8 @@ impl ProfileManagerDialogState {
         true
     }
 
-    /// 관리자가 보관한 작업을 한 번 꺼내며, 작업이 없거나 이미 소비됐으면 `None`을 반환합니다.
+    /// The manager retrieves a stored action, and if the action is not found or has already been
+    /// consumed, `None` is returned.
     pub fn take_result(&mut self) -> Option<ProfileDialogAction> {
         self.result.take()
     }
@@ -425,15 +448,16 @@ impl Default for ProfileManagerDialogState {
     }
 }
 
-/// 사용량 프로필 추가 입력창에서 사용자가 선택한 순수 명령입니다.
+/// This is the command to add a profile prompt from the usage profile input.
 ///
-/// `Submit`은 표시 이름 검증을 수행하지만, `Cancel`은 입력값과 무관하게 창을 닫는
-/// 결과만 나타냅니다. 이 열거형은 UI 이벤트를 파일·설정·Codex I/O 없이 처리합니다.
+/// `Submit` performs validation of the display name, but `Cancel` simply indicates the result of
+/// closing the window regardless of the input value. This enum handles UI events without file,
+/// settings, or Codex I/O.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddProfilePromptCommand {
-    /// 입력한 표시 이름으로 프로필 추가를 요청합니다.
+    /// Requests the creation of a profile using the provided display name.
     Submit,
-    /// 변경 요청 없이 입력창을 닫습니다.
+    /// Closes the input window without making any changes or requests.
     Cancel,
 }
 
@@ -445,32 +469,34 @@ enum AddProfilePromptPhase {
     Closed,
 }
 
-/// 추가 입력창의 명령 처리와 중첩 경고 수명을 직렬화하는 순수 상태입니다.
+/// This is the pure state for serializing the nested warning lifecycle and command processing of
+/// the additional prompt input.
 ///
-/// 네이티브 계층은 `Live`에서 시작한 명령 하나만 처리하고, 경고 메시지 상자의 중첩 메시지 루프
-/// 동안 모든 제출·취소·닫기 재진입을 거부합니다. 성공 또는 취소로 닫힌 뒤에도 두 번째 결과를
-/// 만들 수 없습니다.
+/// The native layer handles only one command started from `Live` , and during the nested message
+/// loop of the warning box, all submissions, cancellations, and closures are rejected. It cannot
+/// create a second result even after successful or canceled closure.
 #[derive(Clone, Debug)]
 pub struct AddProfilePromptState {
     phase: AddProfilePromptPhase,
 }
 
 impl AddProfilePromptState {
-    /// 새 명령을 받을 수 있는 추가 입력창 상태를 만듭니다.
+    /// Creates a new state for the additional input window that can receive new commands.
     pub const fn new() -> Self {
         Self {
             phase: AddProfilePromptPhase::Live,
         }
     }
 
-    /// 현재 추가 입력창이 제출·취소·닫기 명령을 받을 수 있는지 반환합니다.
+    /// Returns whether the current additional input window accepts commands.
     pub const fn accepts_commands(&self) -> bool {
         matches!(self.phase, AddProfilePromptPhase::Live)
     }
 
-    /// 활성 입력창의 사용자 명령 처리를 한 번 시작합니다.
+    /// Starts the processing of a user command from the active input window.
     ///
-    /// 이미 명령·경고를 처리 중이거나 닫힌 상태이면 `false`를 반환해 재진입을 거부합니다.
+    /// If the command or warning is already being processed or the window is closed, `false` is
+    /// returned to reject re-entry.
     pub fn begin_command(&mut self) -> bool {
         if !self.accepts_commands() {
             return false;
@@ -479,7 +505,8 @@ impl AddProfilePromptState {
         true
     }
 
-    /// 처리 중인 명령이 경고 메시지 상자를 열기 직전임을 기록합니다.
+    /// Records the fact that the processing of the current successful or canceled command is about
+    /// to open a warning box.
     pub fn begin_warning(&mut self) -> bool {
         if self.phase != AddProfilePromptPhase::Handling {
             return false;
@@ -488,7 +515,7 @@ impl AddProfilePromptState {
         true
     }
 
-    /// 중첩 경고가 닫힌 뒤 입력창을 다시 명령 가능한 상태로 복구합니다.
+    /// Restores the input window to a command-able state after the nested warning is closed.
     pub fn finish_warning(&mut self) -> bool {
         if self.phase != AddProfilePromptPhase::Warning {
             return false;
@@ -497,7 +524,8 @@ impl AddProfilePromptState {
         true
     }
 
-    /// 처리 중인 성공 또는 취소 명령으로 입력창을 한 번만 닫을 상태로 전환합니다.
+    /// Transitions the input window to a state that can be closed only once with the current
+    /// successful or canceled command.
     pub fn finish_close(&mut self) -> bool {
         if self.phase != AddProfilePromptPhase::Handling {
             return false;
@@ -513,28 +541,28 @@ impl Default for AddProfilePromptState {
     }
 }
 
-/// `IsDialogMessageW`가 변환한 표준 모달 키보드 명령입니다.
+/// This is the standard modal keyboard command translated by `IsDialogMessageW` .
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileDialogKeyboardCommand {
-    /// Enter 키가 생성하는 표준 확인 명령입니다.
+    /// This is the standard accept command generated by the Enter key.
     Accept,
-    /// Escape 키가 생성하는 표준 취소 명령입니다.
+    /// This is the standard cancel command generated by the Escape key.
     Cancel,
 }
 
-/// 표준 모달 키보드 명령을 처리한 뒤의 대화상자 동작입니다.
+/// The behavior of the dialog box after processing a standard modal keyboard command.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileDialogKeyboardResult {
-    /// 기본 mutation을 추론하지 않고 현재 대화상자를 유지합니다.
+    /// Ignores the current dialog box without inferring any mutations.
     Ignore,
-    /// 작업을 만들지 않고 대화상자를 닫습니다.
+    /// Closes the dialog box without creating a new action.
     CloseWithoutAction,
 }
 
-/// 표준 모달 키보드 명령을 안전한 대화상자 결과로 변환합니다.
+/// Safely converts a standard modal keyboard command into a safe dialog box result.
 ///
-/// Escape는 취소로 닫고, Enter는 명시적인 기본 mutation 버튼을 두지 않았으므로 무시합니다.
-/// 이 함수는 프로필 작업을 생성하거나 I/O를 수행하지 않습니다.
+/// Escape closes with cancel, and Enter ignores it because there is no explicit default mutation
+/// button. This function does not create profile actions or perform I/O.
 pub const fn profile_dialog_keyboard_result(
     command: ProfileDialogKeyboardCommand,
 ) -> ProfileDialogKeyboardResult {
@@ -544,24 +572,26 @@ pub const fn profile_dialog_keyboard_result(
     }
 }
 
-/// 모달 프로필 창 종료 시 Win32 계층이 수행해야 하는 정리 작업입니다.
+/// This is the cleanup task that the Win32 layer must perform when closing the modal profile
+/// window.
 ///
-/// 작업 순서는 사용자 데이터 포인터 제거, 살아 있는 창 파괴, 이 대화상자가 직접 비활성화한
-/// 소유자 복원 순서입니다.
+/// The cleanup order removes the user data pointer, destroys the live window, and restores the
+/// owner of this dialog box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ModalCleanupAction {
-    /// 창의 `GWLP_USERDATA` 포인터를 먼저 제거합니다.
+    /// First, remove the `GWLP_USERDATA` pointer from the window.
     ClearWindowState,
-    /// 아직 살아 있는 모달 창을 파괴합니다.
+    /// Then, destroy the modal window that is still alive.
     DestroyWindow,
-    /// 이 모달이 비활성화했던 소유자 창을 다시 활성화합니다.
+    /// Restore the owner window that was disabled by this modal dialog.
     RestoreOwner,
 }
 
-/// 모달 프로필 창과 소유자 활성 상태의 플랫폼 독립 수명 모델입니다.
+/// This is the modal profile window and the platform-independent lifetime model for the owner.
 ///
-/// Win32 호출 성공 여부와 무관하게 정리 순서를 결정하며, 이미 비활성화된 소유자는 이 모달이
-/// 소유하지 않는 상태이므로 복원 대상으로 기록하지 않습니다.
+/// The cleanup order is determined regardless of whether the Win32 call succeeds, and if the owner
+/// has already been disabled, it is not recorded as a target for restoration because the modal
+/// dialog does not own it.
 #[derive(Clone, Debug)]
 pub struct ModalDialogLifecycle {
     owner_present: bool,
@@ -571,7 +601,7 @@ pub struct ModalDialogLifecycle {
 }
 
 impl ModalDialogLifecycle {
-    /// 모달 시작 전 소유자 존재 여부와 활성 상태를 기록합니다.
+    /// Records the owner's presence and enabled state before the modal starts.
     pub const fn new(owner_present: bool, owner_was_enabled: bool) -> Self {
         Self {
             owner_present,
@@ -581,29 +611,30 @@ impl ModalDialogLifecycle {
         }
     }
 
-    /// 네이티브 창이 생성되어 사용자 데이터 포인터를 보유하기 시작했음을 기록합니다.
+    /// Records that the native window has been created and is now holding the user data pointer.
     pub fn window_created(&mut self) {
         self.window_alive = true;
     }
 
-    /// 네이티브 창 파괴가 완료되어 포인터 제거·창 파괴가 더 필요하지 않음을 기록합니다.
+    /// Records that the native window has been destroyed, and that there is no need to remove
+    /// pointers or destroy the window.
     pub fn window_destroyed(&mut self) {
         self.window_alive = false;
     }
 
-    /// 현재 모달이 소유자 창을 비활성화해야 하는지 반환합니다.
+    /// Returns whether the current modal should disable the owner window.
     pub const fn should_disable_owner(&self) -> bool {
         self.owner_present && self.owner_was_enabled && !self.owner_disabled_by_dialog
     }
 
-    /// 이 모달이 활성 상태였던 소유자 창을 직접 비활성화했음을 기록합니다.
+    /// Records that the current modal has directly disabled the owner window.
     pub fn owner_disabled(&mut self) {
         if self.should_disable_owner() {
             self.owner_disabled_by_dialog = true;
         }
     }
 
-    /// 현재 수명 상태에서 필요한 정리 작업을 안전한 실행 순서로 반환합니다.
+    /// Returns the safe execution order of the necessary cleanup actions.
     pub fn cleanup_actions(&self) -> Vec<ModalCleanupAction> {
         let mut actions = Vec::with_capacity(3);
         if self.window_alive {
@@ -617,10 +648,11 @@ impl ModalDialogLifecycle {
     }
 }
 
-/// 프로필 관리 대화상자의 선택과 컨트롤 활성 상태를 결정하는 순수 모델입니다.
+/// This is the pure model that determines the selection and active state of the profile dialog
+/// controller.
 ///
-/// 프로필 표시 복사본만 소유하며 파일, 설정, Codex 프로세스에 접근하지 않습니다. Win32 계층과
-/// 결정적 테스트가 같은 정책을 공유하도록 사용합니다.
+/// Owns only the profile display copy and does not access the file, settings, or Codex processes.
+/// Uses the same policy as Win32 layer and crucial tests.
 #[derive(Clone, Debug)]
 pub struct ProfileDialogController {
     profiles: Vec<UsageProfileView>,
@@ -629,10 +661,10 @@ pub struct ProfileDialogController {
 }
 
 impl ProfileDialogController {
-    /// 표시 프로필과 현재 변경 진행 상태로 대화상자 모델을 만듭니다.
+    /// Creates a dialog model for the profile display copy and the current mutation state.
     ///
-    /// `selected` 표시가 있는 첫 항목을 초기 선택하고, 없으면 첫 항목을 선택합니다. 빈 목록도
-    /// 허용하며 이때 선택 기반 명령은 모두 비활성화됩니다.
+    /// Initializes the first selected item with the `selected` indicator, and if none exists,
+    /// selects the first item. Allows empty lists and disables all command based on selection.
     pub fn new(profiles: &[UsageProfileView], mutation_pending: bool) -> Self {
         let selected_index = profiles
             .iter()
@@ -645,15 +677,16 @@ impl ProfileDialogController {
         }
     }
 
-    /// 프로필 최대 개수와 변경 진행 상태를 반영해 추가 명령 활성 여부를 반환합니다.
+    /// Returns whether additional commands are enabled based on the maximum number of profiles and
+    /// the mutation state.
     pub fn can_add(&self) -> bool {
         !self.mutation_pending && self.profiles.len() < crate::MAX_USAGE_PROFILES
     }
 
-    /// 현재 선택된 프로필에서 지정 명령을 실행할 수 있는지 반환합니다.
+    /// Returns whether the specified command can be executed from the currently selected profile.
     ///
-    /// 변경 작업이 진행 중이면 모든 명령을 거부합니다. 시스템 프로필은 이름 변경과 로그인만
-    /// 허용하고, 로그아웃·삭제는 항상 거부합니다.
+    /// Disables all commands if a mutation operation is in progress. The system profile allows only
+    /// renaming and login, and logout and delete are always denied.
     pub fn command_enabled(&self, command: ProfileDialogCommand) -> bool {
         if self.mutation_pending {
             return false;
@@ -663,9 +696,9 @@ impl ProfileDialogController {
             .unwrap_or(false)
     }
 
-    /// 목록 인덱스를 선택하고 유효한 항목인지 반환합니다.
+    /// Selects the list index and returns whether the item is valid.
     ///
-    /// 범위를 벗어난 인덱스는 현재 선택을 변경하지 않습니다.
+    /// If the index is out of range, it does not change the current selection.
     pub fn select(&mut self, index: usize) -> bool {
         if index >= self.profiles.len() {
             return false;
@@ -674,11 +707,13 @@ impl ProfileDialogController {
         true
     }
 
-    /// 열린 대화상자에 최신 표시 프로필과 변경 진행 상태를 반영합니다.
+    /// Reflects the latest display profile and mutation state in the open dialog box. Returns
+    /// whether the list row has changed and the native list needs to be repopulated.
     ///
-    /// 현재 사용자가 선택한 프로필 ID가 새 복사본에도 있으면 그 선택을 유지합니다. 프로필이
-    /// 삭제된 경우에는 백엔드가 선택한 항목, 그마저 없으면 첫 항목으로 안전하게 이동합니다.
-    /// 반환값은 목록 행이 바뀌어 네이티브 목록을 다시 채워야 하는지 나타냅니다.
+    /// If the current user's profile ID exists in the new copy, the selection is maintained. If the
+    /// profile is deleted, the selection safely moves to the first item, or if there is no first
+    /// item, it moves to it. Returns whether the list row has changed and the native list needs to
+    /// be repopulated.
     pub fn refresh(&mut self, profiles: &[UsageProfileView], mutation_pending: bool) -> bool {
         let selected_id = self.selected_profile().map(|profile| profile.id);
         let profiles_changed = self.profiles != profiles;
@@ -691,24 +726,26 @@ impl ProfileDialogController {
         profiles_changed
     }
 
-    /// 현재 선택된 민감하지 않은 표시 프로필을 반환합니다.
+    /// Returns the currently selected insensitive display profile.
     pub fn selected_profile(&self) -> Option<&UsageProfileView> {
         self.selected_index
             .and_then(|index| self.profiles.get(index))
     }
 
-    /// 목록 인덱스에 해당하는 민감하지 않은 표시 프로필을 반환합니다.
+    /// Returns an immutable profile representation with the specified index. The profile is
+    /// non-sensitive and is returned for display.
     ///
-    /// `index`가 범위를 벗어나면 `None`을 반환하며 선택 상태를 변경하거나 I/O를 수행하지
-    /// 않습니다. 반환 참조에는 `UsageProfileView`의 표시용 필드만 포함됩니다.
+    /// `index` out of range returns `None` and does not modify the selection or perform I/O. The
+    /// returned reference contains only the display fields of the `UsageProfileView` .
     pub fn profile_at(&self, index: usize) -> Option<&UsageProfileView> {
         self.profiles.get(index)
     }
 
-    /// 추가 입력을 검증해 타입 지정 작업으로 변환합니다.
+    /// Validates additional input and transforms it into a type-specific operation.
     ///
-    /// 최대 개수에 도달했거나 변경 중이면 `Ok(None)`을 반환합니다. 입력이 잘못되면 공용
-    /// `ProfileValidationError`를 반환하며 어떤 I/O도 수행하지 않습니다.
+    /// Returns `Ok(None)` if the maximum number of entries is reached or if a change is in
+    /// progress. Returns `ProfileValidationError` if the input is invalid and does not perform any
+    /// I/O.
     pub fn submit_add(
         &self,
         value: &str,
@@ -719,10 +756,11 @@ impl ProfileDialogController {
         validated_label(value).map(|label| Some(ProfileDialogAction::Add(label)))
     }
 
-    /// 선택된 프로필의 이름 변경 입력을 검증해 타입 지정 작업으로 변환합니다.
+    /// Validates the input for renaming a selected profile and transforms it into a type-specific
+    /// operation.
     ///
-    /// 변경 중이거나 선택 항목이 없으면 `Ok(None)`을 반환하며, 실제 설정 변경은 수행하지
-    /// 않습니다.
+    /// Returns `Ok(None)` if a change is in progress or if no selection is present, without
+    /// performing any actual setting changes.
     pub fn submit_rename(
         &self,
         value: &str,
@@ -736,10 +774,11 @@ impl ProfileDialogController {
         validated_label(value).map(|label| Some(ProfileDialogAction::Rename(profile.id, label)))
     }
 
-    /// 선택 명령이 허용되고 사용자가 필요한 확인을 완료했을 때만 타입 지정 작업을 반환합니다.
+    /// Returns a type-specific operation only if the selection command is permitted and the user
+    /// has completed the necessary confirmation.
     ///
-    /// `confirmed`가 거짓이면 취소로 처리합니다. 이름 변경은 별도 입력 검증이 필요하므로 이
-    /// 메서드에서 생성하지 않습니다.
+    /// If `confirmed` is false, the operation is treated as a cancel. Renaming is performed with
+    /// separate input validation, so it is not generated in this method.
     pub fn confirmed_command(
         &self,
         command: ProfileDialogCommand,
@@ -758,10 +797,12 @@ impl ProfileDialogController {
     }
 }
 
-/// 관리자 컨트롤의 활성 상태를 선택·변경 진행·프로필 제한 정책으로 계산합니다.
+/// Calculates the active state of the administrator control and modifies or enables the profile
+/// management control based on the policy.
 ///
-/// 네이티브 계층은 모든 관리자 버튼에 이 매핑을 적용하므로 추가 버튼은 `can_add()`가 참일
-/// 때만 활성화되고, 선택 기반 작업은 공용 명령 가용성 규칙을 그대로 따릅니다.
+/// The native layer applies this mapping to all administrator buttons, so additional buttons are
+/// only enabled when `can_add()` is true, and selection-based operations follow the standard
+/// command availability rules.
 pub fn profile_manager_control_enabled(
     controller: &ProfileDialogController,
     control: ProfileManagerControl,
@@ -775,10 +816,11 @@ pub fn profile_manager_control_enabled(
     }
 }
 
-/// 프로필 종류와 로그인 상태에 따라 허용되는 관리 명령을 반환합니다.
+/// Returns the allowed management commands based on the profile type and login status.
 ///
-/// 시스템 프로필에는 이름 변경과 로그인을 제공하고, 로그아웃·삭제는 관리 프로필에만 제공합니다.
-/// 반환값 계산은 I/O나 환경 변경을 수행하지 않습니다.
+/// System profiles provide renaming and login functionality, while logout and deletion are only
+/// available for administrator profiles. The calculation of the return value does not perform I/O
+/// or environment changes.
 pub fn available_profile_actions(profile: &UsageProfileView) -> Vec<ProfileDialogCommand> {
     let mut actions = Vec::with_capacity(5);
     let mutable_managed_profile =
@@ -794,10 +836,12 @@ pub fn available_profile_actions(profile: &UsageProfileView) -> Vec<ProfileDialo
     actions
 }
 
-/// 프로필 관리자 목록에 표시할 프로필 이름과 시스템 기본 계정 표식을 만듭니다.
+/// Creates a set of safe display strings to be used in the profile manager row label, considering
+/// the language.
 ///
-/// 시스템 프로필에만 현재 언어의 기본 계정 표식을 덧붙이며, 사용자 지정 이름이 기본 이름과 같으면
-/// 중복 표기를 피합니다. 입력 프로필을 변경하거나 I/O를 수행하지 않습니다.
+/// Copies the name and existing localized summary, and returns the role marker as a separate
+/// string, only if the user-defined name is the same as the default name to avoid duplicate labels.
+/// Does not modify the profile or perform I/O.
 pub fn profile_manager_row_label(profile: &UsageProfileView, language: Language) -> String {
     if profile.id != UsageProfileId::System {
         return profile.label.clone();
@@ -810,29 +854,31 @@ pub fn profile_manager_row_label(profile: &UsageProfileView, language: Language)
     }
 }
 
-/// 프로필 관리자 owner-draw 행에 전달할 안전한 표시 문자열 모음입니다.
+/// Provides a collection of safe string representations to be passed to the `ProfileManagerRowText`
+/// struct for display in the owner-draw row.
 ///
-/// 이름과 기존 지역화 summary는 그대로 복사하며, 시스템 계정과 현재 표시 프로필의 역할은
-/// 별도 표식으로 반환합니다. 조회된 이메일은 메모리에만 보관하고 `Debug`에서 숨깁니다.
+/// Copies the name and existing localized summary, and returns the role marker as a separate
+/// string. Stores the email in memory and hides it in `Debug` .
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileManagerRowText {
-    /// 프로필 이름 아래에 표시할 로그인 이메일입니다. 조회할 수 없으면 `None`입니다.
+    /// The email to display below the profile name. `None` if it cannot be retrieved.
     pub account_email: Option<crate::AccountEmail>,
-    /// 사용자가 지정했거나 지역화된 프로필 표시 이름입니다.
+    /// The user-specified or localized profile display name.
     pub name: String,
-    /// 호출자가 이미 안전하게 구성한 사용량 또는 로그인 상태 요약입니다.
+    /// The usage or login state summary provided by the caller.
     pub summary: String,
-    /// 리셋권과 한도 정보를 한 줄로 정리한 안전한 지역화 문구입니다.
+    /// A localized string with reset permissions and limits, formatted in a single line.
     pub details: String,
-    /// 시스템 계정과 현재 표시 프로필을 색상 외 텍스트로 구분하는 지역화 표식입니다.
+    /// A collection of static string markers to be passed to the `ProfileManagerRowText` struct for
+    /// display in the owner-draw row.
     pub markers: Vec<&'static str>,
 }
 
-/// 프로필 관리자 owner-draw 행의 이름, summary, 역할 표식을 만듭니다.
+/// Creates the name, summary, and role marker for the profile manager row text.
 ///
-/// `profile`은 검증된 표시 모델이어야 합니다. 시스템 프로필의 이름이 이미 현재 언어의
-/// 시스템 이름과 같으면 중복 표식을 생략하고, 현재 표시 프로필에는 별도의 텍스트 표식을
-/// 추가합니다. 반환값은 소유 문자열과 정적 지역화 표식만 포함하며 I/O를 수행하지 않습니다.
+/// `profile` must be a validated display model. If the name of the system profile is already the
+/// same as the current language system name, duplicate labels are avoided, and a separate text
+/// marker is added to the current display profile.
 pub fn profile_manager_row_text(
     profile: &UsageProfileView,
     language: Language,
@@ -857,12 +903,13 @@ pub fn profile_manager_row_text(
     }
 }
 
-/// 네이티브 listbox와 보조 기술에 전달할 프로필 행의 안전한 단일 문자열을 만듭니다.
+/// Creates a safe single-string representation for the native listbox and assistive technology.
 ///
-/// `profile`의 표시 이름, 지역화된 시스템·현재 표식, 기존 안전 summary만 포함합니다. 표식은
-/// 괄호 안에서 쉼표로 구분하고 summary는 em dash 뒤에 보존합니다. 빈 표식이나 빈 summary는
-/// 생략하며 조회된 이메일이 있으면 이름 다음에 넣습니다. 반환값은 보조 기술용이며 로그에
-/// 기록하지 않습니다. 인증 파일 접근이나 I/O는 수행하지 않습니다.
+/// The `profile` includes only the display name, localized system and current marker, and the
+/// existing safety summary. The marker is enclosed in parentheses and separated by commas, and the
+/// summary is preserved after an em dash. Empty markers or empty summaries are omitted, and if the
+/// retrieved email is present, the name is inserted after it. The return value is for assistive
+/// technology and is not logged. No access to the authentication file or I/O is performed.
 pub fn profile_manager_accessible_row_text(
     profile: &UsageProfileView,
     language: Language,
@@ -889,19 +936,21 @@ pub fn profile_manager_accessible_row_text(
     text
 }
 
-/// 대화상자 입력을 공용 프로필 이름 규칙으로 정규화하고 검증합니다.
+/// Normalizes and validates the input label for the profile dialog box according to the public
+/// profile name rules.
 ///
-/// `value`의 앞뒤 공백은 제거되며, 비어 있거나 제한을 넘거나 경로 문자를 포함하면
-/// `ProfileValidationError`를 반환합니다.
+/// Leading and trailing whitespace is removed from the `value` , and if it is empty or exceeds the
+/// limit or contains path characters, a `ProfileValidationError` is returned.
 pub fn validated_label(value: &str) -> Result<String, ProfileValidationError> {
     normalize_profile_label(value)
 }
 
-/// 프로필 추가 입력창 명령을 검증된 프로필 작업으로 변환합니다.
+/// Transforms the profile addition prompt command into a validated profile task.
 ///
-/// `value`는 `Submit`일 때 공유 표시 이름 규칙으로 정규화·검증됩니다. 잘못된 값은
-/// `ProfileValidationError`로 반환되어 UI가 입력창을 닫지 않고 오류를 표시할 수 있습니다.
-/// `Cancel`은 입력값을 검사하지 않고 `Ok(None)`을 반환하며, 이 함수는 I/O를 수행하지 않습니다.
+/// The `value` is normalized and validated according to the public display name rules when `Submit`
+/// is pressed. An invalid value is returned as a `ProfileValidationError` , which can display an
+/// error in the UI without closing the input box. `Cancel` does not check the input value and
+/// returns `Ok(None)` , and this function does not perform I/O.
 pub fn add_profile_prompt_result(
     value: &str,
     command: AddProfilePromptCommand,
@@ -914,10 +963,11 @@ pub fn add_profile_prompt_result(
     }
 }
 
-/// 선택한 표시 프로필의 브라우저 로그인 확인 문구를 만듭니다.
+/// Creates the browser login confirmation string for the selected display profile.
 ///
-/// `label`은 화면 표시용으로만 삽입하며 로그·경로·환경에는 사용하지 않습니다. 반환 문구는
-/// 브라우저 계정 확인과 기존 Codex CLI·IDE 로그인 비변경 범위를 함께 설명합니다.
+/// The `label` is used for display purposes only and is not used in logs, paths, or environments.
+/// The returned phrase combines browser account verification with the existing Codex CLI and IDE
+/// login non-change ranges.
 pub fn profile_login_confirmation(label: &str, language: Language) -> String {
     format!(
         "{}\n\n{}: {label}\n{}",
@@ -927,10 +977,10 @@ pub fn profile_login_confirmation(label: &str, language: Language) -> String {
     )
 }
 
-/// 지정한 표시 프로필의 로컬 데이터 삭제 확인 문구를 만듭니다.
+/// Creates the local data deletion confirmation string for the specified display profile.
 ///
-/// `label`은 사용자 확인에만 표시하며, 반환 문구는 삭제 데이터가 복구되지 않는다는 제약을
-/// 명시합니다.
+/// The `label` is displayed only for user confirmation, and the returned phrase specifies the
+/// constraint that the deleted data is not recoverable.
 pub fn profile_delete_confirmation(label: &str, language: Language) -> String {
     format!(
         "{}\n\n{}: {label}\n{}",
@@ -940,11 +990,11 @@ pub fn profile_delete_confirmation(label: &str, language: Language) -> String {
     )
 }
 
-/// 프로필 목록을 소유 모달 대화상자로 표시하고 한 개의 타입 지정 작업을 반환합니다.
+/// Displays the profile list in a modal dialog box and returns a single type-specific operation.
 ///
-/// `profiles`는 검증된 이메일을 포함할 수 있는 메모리 전용 표시 복사본이며 파일·로그에
-/// 기록하지 않습니다. `mutation_pending`이 참이면 모든 변경
-/// 컨트롤을 비활성화합니다. 비 Windows 플랫폼에서는 부작용 없이 `Unsupported`를 반환합니다.
+/// The `profiles` is a memory-only copy of the display state, which may include validated emails,
+/// and does not write to files or logs. If `mutation_pending` is true, all control changes are
+/// disabled. On non-Windows platforms, it returns `Unsupported` without side effects.
 pub fn show_profile_manager(
     profiles: &[UsageProfileView],
     mutation_pending: bool,
@@ -964,10 +1014,12 @@ pub fn show_profile_manager(
     }
 }
 
-/// 열린 프로필 관리 창이 백엔드의 최신 비민감 표시 상태를 반영하도록 표시합니다.
+/// Displays the open profile manager window to reflect the latest non-sensitive display state from
+/// the backend.
 ///
-/// `refresh`는 UI 스레드의 짧은 타이머 틱에서 호출되며 파일 또는 Codex I/O를 수행하면 안 됩니다.
-/// 반환된 프로필 목록에는 `UsageProfileView`가 허용한 표시 정보만 포함되어야 합니다.
+/// The `refresh` is called on a short timer tick in the UI thread and should not perform file or
+/// Codex I/O. The returned profile list should only contain the display information allowed by
+/// `UsageProfileView` .
 #[cfg(windows)]
 pub(crate) unsafe fn show_profile_manager_owned_live(
     owner: windows::Win32::Foundation::HWND,
@@ -979,20 +1031,22 @@ pub(crate) unsafe fn show_profile_manager_owned_live(
     platform::show_profile_manager_owned(owner, profiles, mutation_pending, language, Some(refresh))
 }
 
-/// 숨은 메시지 루프 창을 소유자로 사용해 선택 프로필의 브라우저 로그인을 한 번 확인합니다.
+/// Uses the hidden message loop window as the owner to confirm the browser login of the selected
+/// profile once.
 ///
-/// `label`은 확인 창에만 표시하며, 문구는 Codex CLI와 IDE 로그인이 바뀌지 않음을 함께 안내합니다.
-/// 실제 로그인·브라우저 작업은 수행하지 않습니다.
-/// 사용량 프로필 흐름의 메시지를 경로별 배치 계약에 따라 표시합니다.
+/// The `label` is displayed only in the confirmation window, and the phrase guides the user on the
+/// Codex CLI and IDE logins not changing. Actual login and browser operations are not performed.
+/// The message flow of the usage profile is displayed according to the contract of placing it by
+/// route.
 ///
-/// `route`는 호출 출처를 구분하며, `owner`, 문구, 제목, 버튼 스타일은 변경하지 않고 플랫폼의
-/// 공통 메시지 상자 경계로 전달합니다. `language`는 기본 버튼 문구에 적용합니다.
-/// 반환값은 원래 `MessageBoxW` 결과를 보존합니다.
+/// The `route` is used to distinguish the call source, and `owner` , phrase, title, and button
+/// style are passed to the platform's common message box boundary. The `language` is applied to the
+/// default button phrase. The return value preserves the original `MessageBoxW` result.
 ///
 /// # Safety
 ///
-/// `owner`가 0이 아니면 호출 동안 유효한 Win32 창 핸들이어야 합니다. 이 함수는
-/// `MessageBoxW`의 중첩 메시지 루프를 동기적으로 실행합니다.
+/// A nonzero `owner` must be a valid Win32 window handle for the duration of the call. This
+/// function runs the nested message loop of `MessageBoxW` synchronously.
 #[cfg(windows)]
 pub(crate) unsafe fn show_profile_message(
     route: ProfileMessageRoute,
@@ -1009,16 +1063,16 @@ pub(crate) unsafe fn show_profile_message(
     }
 }
 
-/// 사용량 프로필 메시지 상자를 선택한 작업 영역 가운데에 표시합니다.
+/// Displays the usage profile message box in the center of the selected work area.
 ///
-/// 유효하고 보이는 `owner`가 있으면 그 창의 모니터를 사용하고, 그렇지 않으면 커서 모니터를
-/// 사용합니다. 모니터 조회, 훅 설치, 창 이동 실패는 Windows 기본 배치로 안전하게 대체됩니다.
-/// 기본 버튼 문구에는 `language`를 적용합니다.
+/// If a valid and visible `owner` exists, use the monitor of that window; otherwise, use the cursor
+/// monitor. Monitor retrieval, hook installation, and window movement failures are safely backed up
+/// to the Windows default layout. The default button text applies the `language` .
 ///
 /// # Safety
 ///
-/// `owner`가 0이 아니면 호출 동안 Win32가 처리할 수 있는 창 핸들이어야 합니다. 이 함수는
-/// `MessageBoxW`의 중첩 메시지 루프를 동기적으로 실행합니다.
+/// A nonzero `owner` must be a Win32 window handle valid for the duration of the call. This
+/// function runs the nested message loop of `MessageBoxW` synchronously.
 #[cfg(windows)]
 pub(crate) unsafe fn show_centered_profile_message(
     owner: windows::Win32::Foundation::HWND,
@@ -1039,10 +1093,10 @@ pub(crate) unsafe fn confirm_profile_login_owned(
     platform::confirm_profile_login_owned(owner, label, language)
 }
 
-/// 선택된 프로필의 브라우저 로그인을 시작할지 확인합니다.
+/// Confirms whether to start the browser login of the selected profile.
 ///
-/// 확인 창은 Codex CLI와 IDE 로그인이 바뀌지 않음을 안내합니다. 비 Windows 플랫폼에서는
-/// 부작용 없이 `Unsupported`를 반환합니다.
+/// The confirmation window guides the user on the Codex CLI and IDE logins not changing. On
+/// non-Windows platforms, it returns `Unsupported` without side effects.
 pub fn confirm_profile_login(language: Language) -> io::Result<bool> {
     #[cfg(windows)]
     {
@@ -1058,10 +1112,10 @@ pub fn confirm_profile_login(language: Language) -> io::Result<bool> {
     }
 }
 
-/// 지정한 표시 이름의 로컬 프로필 데이터를 삭제할지 확인합니다.
+/// Confirms whether to delete the local profile data for the specified display name.
 ///
-/// `label`은 화면 문구에만 사용되며 경로·클래스명·명령 ID로 변환하지 않습니다. 비 Windows
-/// 플랫폼에서는 부작용 없이 `Unsupported`를 반환합니다.
+/// The `label` is used only in the screen phrase and is not converted to path, class name, or
+/// command ID. On non-Windows platforms, it returns `Unsupported` without side effects.
 pub fn confirm_profile_delete(label: &str, language: Language) -> io::Result<bool> {
     #[cfg(windows)]
     {

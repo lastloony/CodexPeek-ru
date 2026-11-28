@@ -19,12 +19,15 @@ const LEGACY_SETTINGS_DIRECTORY: &str = "CodexUsageMonitor";
 static FILE_NONCE: AtomicU64 = AtomicU64::new(0);
 static SETTINGS_GATES: OnceLock<Mutex<HashMap<PathBuf, Weak<Mutex<()>>>>> = OnceLock::new();
 
-/// 운영체제 설정 디렉터리 아래에서 CodexPeek 데이터 루트를 결정하고 레거시 루트를 이전합니다.
+/// Determines the CodexPeek data root under the operating system settings directory and migrates
+/// the legacy root.
 ///
-/// `config_dir`은 운영체제가 제공한 사용자별 설정 디렉터리입니다. 새 루트가 없고 레거시
-/// `CodexUsageMonitor` 디렉터리만 있으면 디렉터리 자체를 같은 부모 안에서 원자적으로 이동합니다.
-/// 새 루트가 이미 있으면 덮어쓰거나 병합하지 않으며, 이동 실패 시 기존 데이터 보존을 위해 레거시
-/// 루트를 반환합니다. 인증 파일의 내용은 열거나 복사하지 않습니다.
+/// The `config_dir` is the user-provided configuration directory provided by the operating system.
+/// If a new root does not exist and only the legacy `CodexUsageMonitor` directory exists, the
+/// directory itself is atomically moved within the same parent directory. If a new root already
+/// exists, it is not overwritten or merged, and in case of a move failure, the legacy root is
+/// returned to preserve existing data. The contents of authentication files are not opened or
+/// copied.
 fn resolve_settings_root(config_dir: &Path) -> PathBuf {
     let current = config_dir.join(SETTINGS_DIRECTORY);
     if fs::symlink_metadata(&current).is_ok() {
@@ -46,104 +49,105 @@ fn resolve_settings_root(config_dir: &Path) -> PathBuf {
     }
 }
 
-/// 시작할 때 표시할 기본 화면을 나타냅니다.
+/// Represents the default screen to be displayed upon startup.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartupView {
-    /// 위젯을 바로 표시합니다.
+    /// Displays the widget directly.
     Widget,
-    /// 트레이 아이콘만 표시합니다.
+    /// Displays only the tray icon.
     TrayOnly,
 }
 
-/// 사용자가 선택한 언어 설정을 나타냅니다.
+/// Represents the user's preferred language setting.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LanguagePreference {
-    /// 운영 체제 언어에 맞춰 표시합니다.
+    /// Sets the language to match the operating system language.
     Auto,
-    /// 한국어로 표시합니다.
+    /// Sets the language to Korean.
     Korean,
-    /// 영어로 표시합니다.
+    /// Sets the language to English.
     English,
-    /// 스페인어로 표시합니다.
+    /// Sets the language to Spanish.
     Spanish,
-    /// 브라질 포르투갈어로 표시합니다.
+    /// Sets the language to Brazilian Portuguese.
     PortugueseBrazil,
-    /// 인도네시아어로 표시합니다.
+    /// Displays in Indonesian.
     Indonesian,
-    /// 일본어로 표시합니다.
+    /// Displays in Japanese.
     Japanese,
-    /// 힌디어로 표시합니다.
+    /// Displays in Hindi.
     Hindi,
-    /// 독일어로 표시합니다.
+    /// Displays in German.
     German,
-    /// 프랑스어로 표시합니다.
+    /// Displays in French.
     French,
-    /// 베트남어로 표시합니다.
+    /// Displays in Vietnamese.
     Vietnamese,
-    /// 터키어로 표시합니다.
+    /// Displays in Turkish.
     Turkish,
-    /// 아랍어로 표시합니다.
+    /// Displays in Arabic.
     Arabic,
-    /// 러시아어로 표시합니다.
+    /// Displays in Russian.
     Russian,
 }
 
-/// 다중 모니터에서 작업표시줄 위젯을 표시할 범위입니다.
+/// The range to display the taskbar widget on multiple monitors.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TaskbarDisplayMode {
-    /// 사용 가능한 모든 모니터의 작업표시줄에 표시합니다.
+    /// Displays on the taskbar of all available monitors.
     #[default]
     All,
-    /// Windows 주 모니터의 작업표시줄에만 표시합니다.
+    /// Displays on the taskbar of the Windows primary monitor only.
     Primary,
 }
 
-/// 영속화하는 사용자 환경설정입니다.
+/// A persistent user settings structure.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct Settings {
-    /// 설정 파일 형식 버전입니다.
+    /// The configuration file schema version.
     pub schema_version: u32,
-    /// 자동 새로 고침 주기(분)입니다.
+    /// The automatic refresh interval in minutes.
     pub refresh_interval_minutes: u32,
-    /// 위젯 표시 여부입니다.
+    /// Whether the widget is visible.
     pub widget_visible: bool,
-    /// 작업 표시줄에서 적용할 논리 픽셀 오프셋입니다.
+    /// The logical pixel offset to apply to the taskbar.
     pub taskbar_offset: i32,
-    /// 다중 모니터에서 작업표시줄 위젯을 표시할 범위입니다.
+    /// The range to display the taskbar widget on multiple monitors.
     #[serde(default)]
     pub taskbar_display_mode: TaskbarDisplayMode,
-    /// Windows 로그인 때 시작할지 여부입니다.
+    /// Whether to start when Windows is logged in.
     pub start_with_windows: bool,
-    /// 시작 시 표시할 화면입니다.
+    /// The screen to display on startup.
     pub startup_view: StartupView,
-    /// 자동 인증 갱신 허용 여부입니다.
+    /// Whether to allow automatic authentication refresh.
     pub auto_auth_refresh: bool,
-    /// 사용자 언어 선택입니다.
+    /// User language preference selection.
     #[serde(default = "saved_language_fallback")]
     pub language: LanguagePreference,
-    /// 마지막 업데이트 확인의 UNIX 초입니다.
+    /// The UNIX epoch seconds since the last update check.
     pub last_update_check_unix: Option<u64>,
-    /// 사용자가 자동 업데이트 안내에서 거절한 릴리스 버전입니다.
+    /// The release version dismissed from the automatic update notification.
     ///
-    /// 이전 스키마 2 설정 파일과의 호환성을 위해 필드가 없으면 거절한 버전이 없는 것으로
-    /// 처리합니다. 값은 표시 억제 비교에만 사용되며 잘못된 문자열은 일치하지 않습니다.
+    /// This version rejects if a field is missing to maintain compatibility with the previous
+    /// schema version 2 configuration file. Values are used only for suppression comparison, and do
+    /// not match invalid strings.
     #[serde(default)]
     pub dismissed_update_version: Option<String>,
-    /// 마지막으로 비공식 빌드 경고를 표시한 앱 버전입니다.
+    /// The version of the application that last displayed an unofficial build warning.
     #[serde(default)]
     pub unofficial_build_warning_version: Option<String>,
-    /// 위젯에 남은 한도(%)를 표시할지 여부입니다.
+    /// Indicates whether to display the remaining percentage of the limit for the widget.
     ///
-    /// `false`면 사용량을, `true`면 남은 한도를 큰 숫자로 보여줍니다.
+    /// `false` displays usage, and `true` displays the remaining limit as a large number.
     #[serde(default = "default_show_remaining_percent")]
     pub show_remaining_percent: bool,
-    /// 사용량 소진 예측 기록과 표시를 활성화할지 여부입니다.
+    /// Enables the activation of usage forecast recording and display.
     #[serde(default = "default_usage_forecast_enabled")]
     pub usage_forecast_enabled: bool,
-    /// 사용량을 조회할 프로필 목록과 현재 선택 상태입니다.
+    /// The list of usage profiles to query and the current selection state.
     pub usage_profiles: UsageProfileCatalog,
 }
 
@@ -192,7 +196,7 @@ impl LegacySettingsV1 {
     }
 }
 
-// 언어 필드가 없는 기존 파일의 Windows 언어 선택을 유지합니다.
+// Maintains the Windows language selection from existing files with a missing language field.
 const fn saved_language_fallback() -> LanguagePreference {
     LanguagePreference::Auto
 }
@@ -244,7 +248,7 @@ impl Settings {
     }
 }
 
-/// 설정 파일을 안전하게 읽고 쓰는 저장소입니다.
+/// This is the safe storage for reading and writing the settings file.
 #[derive(Clone, Debug)]
 pub struct SettingsStore {
     root: PathBuf,
@@ -252,16 +256,17 @@ pub struct SettingsStore {
 }
 
 impl SettingsStore {
-    /// 기본 앱 데이터 경로를 사용하는 저장소를 만듭니다.
+    /// Creates a storage using the default application data path.
     pub fn new() -> Self {
         let config_dir = dirs::config_dir().unwrap_or_else(std::env::temp_dir);
         let root = resolve_settings_root(&config_dir);
         Self::for_root(root)
     }
 
-    /// 테스트 또는 이식 가능한 실행을 위해 지정 경로를 사용하는 저장소를 만듭니다.
+    /// Creates a storage using the specified path for testing or a portable executable.
     ///
-    /// `root` 아래에 `settings.json`을 사용합니다. 생성 시에는 디렉터리나 파일을 만들지 않습니다.
+    /// Uses `settings.json` under the `root` directory. Does not create a directory or file upon
+    /// creation.
     pub fn for_root(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
         Self {
@@ -270,20 +275,21 @@ impl SettingsStore {
         }
     }
 
-    /// 설정 파일과 관리 프로필 데이터를 보관하는 루트 경로를 반환합니다.
+    /// Returns the root path where the settings file and management profile data are stored.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// 설정 파일의 전체 경로를 반환합니다.
+    /// Returns the full path to the settings file.
     pub fn path(&self) -> PathBuf {
         self.root.join("settings.json")
     }
 
-    /// 설정 파일을 변경하지 않고 현재 내용의 유효성을 확인합니다.
+    /// Inspects the validity of the current content without modifying the settings file.
     ///
-    /// 파일이 없으면 기본 설정을 사용할 수 있으므로 `true`를 반환합니다. 파일 읽기 오류는
-    /// 호출자에게 전달하며, JSON 형식이나 스키마 및 필드 검증이 실패하면 `false`를 반환합니다.
+    /// Returns `true` if the file does not exist, allowing the use of default settings. Passes read
+    /// errors to the caller, and returns `false` if the JSON format, schema, or field validation
+    /// fails.
     pub fn inspect_validity(&self) -> io::Result<bool> {
         let _gate = self.gate.lock().unwrap_or_else(|error| error.into_inner());
         let contents = match fs::read(self.path()) {
@@ -306,10 +312,12 @@ impl SettingsStore {
         })
     }
 
-    /// 설정을 읽고 손상되었으면 원본을 보관한 뒤 기본값을 반환합니다.
+    /// Loads the settings, and if damaged, stores the original and returns the default values.
     ///
-    /// 파일이 없으면 디렉터리를 만들지 않고 기본값을 반환합니다. JSON·스키마·필드가 유효하지 않으면 원본을
-    /// `settings.corrupt-<unix>-<nonce>.json`으로 보관한 뒤 기본값을 반환하며, 읽기 또는 보관 실패는 전달합니다.
+    /// If the file does not exist, returns the default values without creating a directory. If the
+    /// JSON, schema, or fields are invalid, stores the original in
+    /// `settings.corrupt-<unix>-<nonce>.json` and returns the default values, passing on read or
+    /// storage failures.
     pub fn load(&self) -> io::Result<Settings> {
         let _gate = self.gate.lock().unwrap_or_else(|error| error.into_inner());
         let path = self.path();
@@ -364,10 +372,11 @@ impl SettingsStore {
         }
     }
 
-    /// 설정을 같은 디렉터리의 임시 파일을 거쳐 교체 저장합니다.
+    /// Saves the settings through temporary files in the same directory.
     ///
-    /// `settings`는 저장 전에 검증하며, 유효하지 않으면 대상 파일을 변경하지 않고 오류를 반환합니다.
-    /// 성공 시 임시 파일을 flush·sync한 뒤 원자 교체하고, 실패한 임시 파일은 정리합니다.
+    /// Validate `settings` before saving. If validation fails, return an error without modifying
+    /// the destination file. Flush and sync the temporary file before atomically replacing the
+    /// destination. Clean up the temporary file on failure.
     pub fn save(&self, settings: &Settings) -> io::Result<()> {
         let _gate = self.gate.lock().unwrap_or_else(|error| error.into_inner());
         settings.validate()?;
@@ -421,10 +430,11 @@ fn unix_now() -> u64 {
         .as_secs()
 }
 
-/// 대상 파일과 같은 디렉터리의 임시 파일을 거쳐 JSON 바이트를 원자적으로 교체합니다.
+/// Atomically replaces JSON bytes through temporary files in the same directory as the target file.
 ///
-/// 호출자는 이미 직렬화하고 검증한 JSON 바이트를 전달합니다. 성공 시 임시 파일은 flush 및
-/// `sync_all`된 뒤 교체되며, 실패 시 남은 임시 파일은 정리합니다.
+/// The caller provides already serialized and validated JSON bytes. On success, the temporary file
+/// is flushed and `sync_all` ed before replacement, and the remaining temporary file is cleaned up
+/// on failure.
 pub(crate) fn write_json_atomically(
     destination: &Path,
     temp_prefix: &str,

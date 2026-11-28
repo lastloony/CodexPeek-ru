@@ -1,39 +1,39 @@
-/// 모든 언어에서 동일하게 표시하는 앱 이름과 현재 실행 파일의 빌드 버전입니다.
+/// The application name and executable build version, shared by all languages.
 pub(crate) const APP_VERSION_LABEL: &str = concat!("CodexPeek v", env!("CARGO_PKG_VERSION"));
 
-/// 사용자에게 표시할 문구의 언어를 나타냅니다.
+/// The language of the text shown to the user.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Language {
-    /// 한국어 문구를 사용합니다.
+    /// Use Korean text.
     Korean,
-    /// 영어 문구를 사용합니다.
+    /// Use English text.
     English,
-    /// 스페인어 문구를 사용합니다.
+    /// Use Spanish text.
     Spanish,
-    /// 브라질 포르투갈어 문구를 사용합니다.
+    /// Use Brazilian Portuguese text.
     PortugueseBrazil,
-    /// 인도네시아어 문구를 사용합니다.
+    /// Use Indonesian text.
     Indonesian,
-    /// 일본어 문구를 사용합니다.
+    /// Use Japanese text.
     Japanese,
-    /// 힌디어 문구를 사용합니다.
+    /// Use Hindi text.
     Hindi,
-    /// 독일어 문구를 사용합니다.
+    /// Use German text.
     German,
-    /// 프랑스어 문구를 사용합니다.
+    /// Use French text.
     French,
-    /// 베트남어 문구를 사용합니다.
+    /// Use Vietnamese text.
     Vietnamese,
-    /// 터키어 문구를 사용합니다.
+    /// Use Turkish text.
     Turkish,
-    /// 아랍어 문구를 사용합니다.
+    /// Use Arabic text.
     Arabic,
-    /// 러시아어 문구를 사용합니다.
+    /// Use Russian text.
     Russian,
 }
 
 impl Language {
-    /// UI에서 지원하는 모든 언어를 표시 순서대로 반환합니다.
+    /// All supported UI languages in display order.
     pub const ALL: &'static [Self] = &[
         Self::Korean,
         Self::English,
@@ -51,235 +51,235 @@ impl Language {
     ];
 }
 
-/// 지원하는 모든 정적 지역화 문구의 식별자입니다.
+/// Identifiers for all supported static localized strings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LocalizationKey {
-    /// 자동 갱신 상태입니다.
+    /// Automatic polling status.
     Polling,
-    /// 수동 갱신 상태입니다.
+    /// Manual refresh status.
     Refreshing,
-    /// 오래된 사용량 상태입니다.
+    /// Status shown when usage data is stale.
     Stale,
-    /// 사용량을 불러오지 못한 상태입니다.
+    /// Status shown when usage data is unavailable.
     Unavailable,
-    /// 갱신 관련 동작을 묶은 메뉴입니다.
+    /// Menu grouping refresh actions.
     MenuRefresh,
-    /// 즉시 새로 고침 메뉴입니다.
+    /// Menu item to refresh immediately.
     MenuRefreshNow,
-    /// 갱신 간격 메뉴입니다.
+    /// Refresh interval menu.
     MenuRefreshInterval,
-    /// 자동 시작 메뉴입니다.
+    /// Autostart menu item.
     MenuAutostart,
-    /// 시작 화면 메뉴입니다.
+    /// Startup view menu.
     MenuStartupView,
-    /// 시작 시 위젯 표시 옵션입니다.
+    /// Option to show the widget at startup.
     MenuStartupWidget,
-    /// 시작 시 트레이 전용 옵션입니다.
+    /// Option to start in the system tray only.
     MenuStartupTrayOnly,
-    /// 자동 인증 갱신 메뉴입니다.
+    /// Automatic authentication refresh menu item.
     MenuAuthRefresh,
-    /// Codex 로그인 메뉴입니다.
+    /// Menu item to sign in to Codex.
     MenuLogin,
-    /// 인증을 즉시 갱신하는 메뉴입니다.
+    /// Menu item to refresh authentication immediately.
     MenuAuthRefreshNow,
-    /// 언어 메뉴입니다.
+    /// Language menu.
     MenuLanguage,
-    /// 언어 자동 선택 항목입니다.
+    /// Option to select the language automatically.
     MenuLanguageAutomaticChoice,
-    /// 진단 메뉴입니다.
+    /// Diagnostics menu item.
     MenuDiagnostics,
-    /// 업데이트 확인 메뉴입니다.
+    /// Menu item to check for updates.
     MenuUpdateCheck,
-    /// 설정 메뉴입니다.
+    /// Settings menu item.
     MenuSettings,
-    /// 종료 메뉴입니다.
+    /// Exit menu item.
     MenuExit,
-    /// 위젯 표시 메뉴입니다.
+    /// Menu item to show the widget.
     MenuShowWidget,
-    /// 위젯 숨김 메뉴입니다.
+    /// Menu item to hide the widget.
     MenuHideWidget,
-    /// 시작 시 위젯 표시 선택 메뉴입니다.
+    /// Choice to show the widget at startup.
     MenuStartupWidgetChoice,
-    /// 시작 시 트레이 전용 선택 메뉴입니다.
+    /// Choice to start in the system tray only.
     MenuStartupTrayOnlyChoice,
-    /// 모든 모니터 작업표시줄 표시 메뉴입니다.
+    /// Menu item to show the widget on all taskbars.
     MenuTaskbarAll,
-    /// 주 모니터 작업표시줄 표시 메뉴입니다.
+    /// Menu item to show the widget on the primary monitor's taskbar.
     MenuTaskbarPrimary,
-    /// 위젯 표시 위치 메뉴입니다.
+    /// Widget placement menu.
     MenuWidgetPlacement,
-    /// 모든 모니터 선택 항목입니다.
+    /// Choice to use all monitors.
     MenuTaskbarAllChoice,
-    /// 주 모니터 선택 항목입니다.
+    /// Choice to use the primary monitor.
     MenuTaskbarPrimaryChoice,
-    /// 업데이트 가능 알림입니다.
+    /// Notification that an update is available.
     UpdateAvailable,
-    /// 최신 상태 알림입니다.
+    /// Notification that the app is up to date.
     UpdateCurrent,
-    /// 업데이트 확인 진행 상태 알림입니다.
+    /// Notification shown while checking for updates.
     UpdateChecking,
-    /// 업데이트 확인 실패 상태 알림입니다.
+    /// Notification that the update check failed.
     UpdateFailed,
-    /// 기본 창 제목입니다.
+    /// Main window title.
     WindowTitle,
-    /// 설정 창 제목입니다.
+    /// Settings window title.
     SettingsTitle,
-    /// 진단 창 제목입니다.
+    /// Diagnostics window title.
     DiagnosticsTitle,
-    /// 주 사용량 창 레이블입니다.
+    /// Label for the primary usage window.
     PrimaryWindowLabel,
-    /// 보조 사용량 창 레이블입니다.
+    /// Label for the secondary usage window.
     SecondaryWindowLabel,
-    /// CLI 진단 문구입니다.
+    /// CLI diagnostic text.
     DiagnosticCli,
-    /// RPC 진단 문구입니다.
+    /// RPC diagnostic text.
     DiagnosticRpc,
-    /// 로그인 진단 문구입니다.
+    /// Sign-in diagnostic text.
     DiagnosticLogin,
-    /// 설정 진단 문구입니다.
+    /// Settings diagnostic text.
     DiagnosticSettings,
-    /// 프록시 진단 문구입니다.
+    /// Proxy diagnostic text.
     DiagnosticProxy,
-    /// 작업 표시줄 진단 문구입니다.
+    /// Taskbar diagnostic text.
     DiagnosticTaskbar,
-    /// 남은 사용량으로 표시하는 전환 메뉴입니다.
+    /// Menu item to show remaining usage.
     MenuShowRemaining,
-    /// 주간 사용량 표시 전환 메뉴입니다.
+    /// Menu item to toggle weekly usage.
     MenuShowWeekly,
-    /// 새 버전과 GitHub 릴리스 페이지 열기를 확인하는 문구입니다.
+    /// Prompt announcing a new version and asking whether to open the GitHub release page.
     UpdateAvailablePrompt,
-    /// 업데이트 확인 실패 후 복구 방법을 안내하는 문구입니다.
+    /// Recovery guidance after an update check fails.
     UpdateFailedHelp,
-    /// GitHub 릴리스 페이지 열기 실패 안내입니다.
+    /// Message shown when the GitHub release page could not be opened.
     UpdateOpenFailed,
-    /// 사용량 프로필 선택 메뉴입니다.
+    /// Usage profile selection menu.
     MenuUsageProfiles,
-    /// 사용량 프로필 추가 메뉴입니다.
+    /// Menu item to add a usage profile.
     MenuAddUsageProfile,
-    /// 사용량 프로필 관리 메뉴입니다.
+    /// Menu item to manage usage profiles.
     MenuManageUsageProfiles,
-    /// 시스템 Codex 프로필 이름입니다.
+    /// Name of the system Codex profile.
     UsageProfileSystem,
-    /// 현재 표시 중인 프로필 상태입니다.
+    /// Status of the profile currently shown.
     UsageProfileDisplayed,
-    /// Codex CLI 로그인이 바뀌지 않는다는 안내입니다.
+    /// Message explaining that the Codex CLI sign-in stays unchanged.
     UsageProfileCliUnchanged,
-    /// 프로필 로그인이 필요하다는 상태입니다.
+    /// Status indicating that the profile requires sign-in.
     UsageProfileLoginRequired,
-    /// 사용량 프로필 추가 창 제목입니다.
+    /// Title of the add usage profile window.
     UsageProfileAddTitle,
-    /// 브라우저에서 계정을 확인하라는 안내입니다.
+    /// Prompt to confirm the account in the browser.
     UsageProfileConfirmBrowserAccount,
-    /// 프로필 이름 변경 동작입니다.
+    /// Action to rename a profile.
     UsageProfileRename,
-    /// 프로필 로그인 동작입니다.
+    /// Action to sign in to a profile.
     UsageProfileLogin,
-    /// 프로필 로그아웃 동작입니다.
+    /// Action to sign out of a profile.
     UsageProfileLogout,
-    /// 프로필 삭제 동작입니다.
+    /// Action to delete a profile.
     UsageProfileDelete,
-    /// 프로필 삭제 확인 문구입니다.
+    /// Prompt to confirm profile deletion.
     UsageProfileDeleteConfirm,
-    /// 프로필 개수 제한 안내입니다.
+    /// Message shown when the profile limit is reached.
     UsageProfileLimitReached,
-    /// 프로필 관리 대화상자의 닫기 동작입니다.
+    /// Action to close the profile management dialog.
     UsageProfileClose,
-    /// 프로필 표시 이름 입력 레이블입니다.
+    /// Label for the profile display name field.
     UsageProfileName,
-    /// 프로필 표시 이름 검증 실패 안내입니다.
+    /// Message shown when the profile display name is invalid.
     UsageProfileInvalidLabel,
-    /// 프로필 로그인과 기존 CLI·IDE 로그인의 격리 안내입니다.
+    /// Message explaining that profile sign-in is isolated from existing CLI and IDE sign-ins.
     UsageProfileCliIdeUnchanged,
-    /// 로컬 프로필 데이터 삭제의 복구 불가 안내입니다.
+    /// Message explaining that deleted local profile data cannot be recovered.
     UsageProfileDeleteIrrecoverable,
-    /// 프로필 대화상자 작업 실패의 안전한 안내입니다.
+    /// User-safe error message for a failed profile operation.
     UsageProfileOperationFailed,
-    /// 프로필 추가 입력창을 닫는 동작입니다.
+    /// Action to dismiss the add usage profile prompt.
     UsageProfileCancel,
-    /// 프로필별 사용 가능한 리셋권 수를 나타내는 레이블입니다.
+    /// Label for the number of reset credits available to a profile.
     UsageProfileResetCredits,
-    /// 프로필별 한도 소모율을 나타내는 레이블입니다.
+    /// Label for the share of a profile's limit already used.
     UsageProfileUsed,
-    /// 프로필별 리셋권 또는 한도의 종료 시각을 나타내는 레이블입니다.
+    /// Label for when a profile's reset credits or limit window ends.
     UsageProfileEnds,
-    /// 사용량 소진 예측 하위 메뉴입니다.
+    /// Usage exhaustion forecast submenu.
     MenuUsageForecast,
-    /// 사용량 소진 예측 기록과 표시를 전환하는 메뉴입니다.
+    /// Menu item to toggle forecast history and display.
     MenuUsageForecastToggle,
-    /// 사용량 소진 예측 기록을 삭제하는 메뉴입니다.
+    /// Menu item to clear usage forecast history.
     MenuUsageForecastClearHistory,
-    /// 사용량 소진 예측 기록 삭제 확인 문구입니다.
+    /// Prompt to confirm clearing usage forecast history.
     UsageForecastClearConfirm,
-    /// 예측 표본을 수집 중인 상태입니다.
+    /// Status shown while collecting forecast samples.
     UsageForecastCollecting,
-    /// 사용량 변화가 작아 예측하지 못하는 상태입니다.
+    /// Status shown when usage changes too little to forecast exhaustion.
     UsageForecastInsufficientActivity,
-    /// 현재 속도로 소진까지 걸리는 시간을 나타내는 문구입니다.
+    /// Estimated time to exhaustion at the current pace.
     UsageForecastEstimate,
-    /// 초기화 전에 소진할 가능성을 나타내는 문구입니다.
+    /// Message indicating that usage may be exhausted before reset.
     UsageForecastBeforeReset,
-    /// 초기화 시 예상 잔여 사용량을 나타내는 문구입니다.
+    /// Estimated remaining usage at reset.
     UsageForecastAtReset,
-    /// 소진 시점이 먼 경우의 문구입니다.
+    /// Message shown when projected exhaustion is far in the future.
     UsageForecastLongTerm,
-    /// 현재 한도가 이미 소진된 상태입니다.
+    /// Status indicating that the current limit has already been exhausted.
     UsageForecastExhausted,
-    /// 예측 표본이 오래된 상태입니다.
+    /// Status indicating that forecast samples are stale.
     UsageForecastStale,
-    /// 예측 입력이 유효하지 않은 상태입니다.
+    /// Status indicating that forecast input is invalid.
     UsageForecastInvalid,
-    /// 1분을 나타내는 단수 단위입니다.
+    /// Singular unit for one minute.
     UsageForecastMinuteOne,
-    /// 2분 이상을 나타내는 복수 단위입니다.
+    /// Plural unit for two or more minutes.
     UsageForecastMinuteOther,
-    /// 1시간을 나타내는 단수 단위입니다.
+    /// Singular unit for one hour.
     UsageForecastHourOne,
-    /// 2시간 이상을 나타내는 복수 단위입니다.
+    /// Plural unit for two or more hours.
     UsageForecastHourOther,
-    /// 1일을 나타내는 단수 단위입니다.
+    /// Singular unit for one day.
     UsageForecastDayOne,
-    /// 2일 이상을 나타내는 복수 단위입니다.
+    /// Plural unit for two or more days.
     UsageForecastDayOther,
-    /// 여유로운 소비 속도를 나타내는 문구입니다.
+    /// Text indicating a comfortable usage pace.
     UsagePaceComfortable,
-    /// 보통 소비 속도를 나타내는 문구입니다.
+    /// Text indicating a normal usage pace.
     UsagePaceNormal,
-    /// 빠른 소비 속도를 나타내는 문구입니다.
+    /// Text indicating a fast usage pace.
     UsagePaceFast,
-    /// 소비 속도 측정에 필요한 표본 진행 상태입니다.
+    /// Progress toward collecting enough samples to measure usage pace.
     UsagePaceMeasuring,
-    /// 소비 속도를 판단할 수 없는 상태입니다.
+    /// Status shown when usage pace cannot be determined.
     UsagePaceUnavailable,
-    /// 소비 속도 표시가 꺼진 상태입니다.
+    /// Status shown when the usage pace display is disabled.
     UsagePaceDisabled,
-    /// 최근 관측 기간의 사용량과 시간당 속도 설명입니다.
+    /// Usage and hourly rate over the most recent observation window.
     UsagePaceRecentActivity,
-    /// 현재 속도에서 초기화 시 예상 잔여 사용량입니다.
+    /// Estimated remaining usage at reset at the current pace.
     UsagePaceExpectedRemaining,
-    /// 현재 속도에서 초기화 전 소진 위험을 나타내는 문구입니다.
+    /// Risk of exhausting usage before reset at the current pace.
     UsagePaceBeforeReset,
-    /// 새 버전을 설치할지 확인하는 문구입니다.
+    /// Prompt asking whether to install the new version.
     UpdateInstallPrompt,
-    /// 업데이트를 즉시 설치하는 동작입니다.
+    /// Action to install the update immediately.
     UpdateActionInstall,
-    /// 발견한 버전을 건너뛰는 동작입니다.
+    /// Action to skip the detected version.
     UpdateActionSkipVersion,
-    /// 업데이트 다운로드 진행 상태입니다.
+    /// Update download progress.
     UpdateDownloading,
-    /// 업데이트 설치 및 재시작 진행 상태입니다.
+    /// Status shown while installing the update and restarting.
     UpdateInstalling,
-    /// 업데이트 다운로드 실패 안내입니다.
+    /// Message shown when the update download fails.
     UpdateDownloadFailed,
-    /// 다운로드한 업데이트 검증 실패 안내입니다.
+    /// Message shown when the downloaded update fails verification.
     UpdateVerificationFailed,
-    /// 업데이트 설치 실패 안내입니다.
+    /// Message shown when the update installation fails.
     UpdateInstallFailed,
-    /// 공식 릴리스가 아닌 빌드의 자동 업데이트 제한 안내입니다.
+    /// Message explaining automatic update restrictions for unofficial builds.
     UpdateUnofficialBuildWarning,
 }
 
 impl LocalizationKey {
-    /// 모든 문구 키를 빠짐없이 반환합니다.
+    /// All localized string keys.
     pub const ALL: &'static [Self] = &[
         Self::Polling,
         Self::Refreshing,
@@ -1995,10 +1995,10 @@ const RUSSIAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "Это локальная сборка CodexPeek.\n\nАвтоматические обновления отключены. При установке официальной версии локальные изменения будут потеряны. Чтобы обновиться, загрузите исходный код и соберите программу заново или установите официальный релиз вручную.",
 ];
 
-/// 지정한 언어와 키에 해당하는 정적 사용자 문구를 반환합니다.
+/// Return the static UI text for the given key and language.
 ///
-/// 매개변수 `key`는 표시할 문구 식별자이고 `language`는 반환 언어입니다.
-/// 반환값은 프로그램 전체에서 재사용 가능한 정적 문자열입니다.
+/// `key` identifies the message and `language` selects the language.
+/// The returned static string can be reused throughout the application.
 pub fn localized_text(key: LocalizationKey, language: Language) -> &'static str {
     let index = key.index();
     match language {
@@ -2018,7 +2018,7 @@ pub fn localized_text(key: LocalizationKey, language: Language) -> &'static str 
     }
 }
 
-/// 일별 사용량 그래프 제목을 현재 UI 언어에 맞춰 반환합니다.
+/// Return the daily usage chart title in the selected UI language.
 #[allow(dead_code)]
 pub(crate) fn localized_daily_usage_label(language: Language) -> &'static str {
     match language {
@@ -2038,7 +2038,7 @@ pub(crate) fn localized_daily_usage_label(language: Language) -> &'static str {
     }
 }
 
-/// 일별 토큰 사용량 그래프의 제목을 현재 UI 언어에 맞춰 반환합니다.
+/// Return the daily token usage chart title in the selected UI language.
 pub(crate) fn localized_daily_token_usage_label(language: Language) -> &'static str {
     match language {
         Language::Korean => "일별 토큰 사용량",
@@ -2057,7 +2057,7 @@ pub(crate) fn localized_daily_token_usage_label(language: Language) -> &'static 
     }
 }
 
-/// 일별 사용량 차트에서 월과 일만 사용하는 짧은 날짜를 만듭니다.
+/// Format a short date for the daily usage chart using only the month and day.
 #[cfg(windows)]
 pub(crate) fn localized_daily_date_label(start_date: &str, language: Language) -> String {
     let date = start_date.split('T').next().unwrap_or(start_date);
@@ -2080,9 +2080,10 @@ pub(crate) fn localized_daily_date_label(start_date: &str, language: Language) -
     }
 }
 
-/// 갱신 간격 값을 하위 메뉴의 짧은 선택 문구로 만듭니다.
+/// Format a short submenu label for a refresh interval.
 ///
-/// `minutes`는 지원되는 자동 갱신 간격이며, 호출자가 메뉴 동작 검증을 별도로 수행합니다.
+/// `minutes` is a supported automatic refresh interval. The caller validates the menu action
+/// separately.
 pub(crate) fn localized_refresh_interval_choice_text(minutes: u32, language: Language) -> String {
     match language {
         Language::Korean => format!("{minutes}분"),

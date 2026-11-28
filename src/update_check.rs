@@ -7,33 +7,34 @@ use semver::Version;
 use serde::Deserialize;
 use ureq::tls::{TlsConfig, TlsProvider};
 
-/// 정상 확인 후 자동 검사를 다시 예약하는 간격입니다.
+/// Delay before automatically checking again after a successful check.
 pub(crate) const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const USER_AGENT: &str = "CodexUsageMonitor/0.1 update-check";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// 제한된 HTTP 응답 정보입니다.
+/// This is the limited HTTP response information.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HttpResponse {
-    /// HTTP 상태 코드입니다.
+    /// The HTTP status code.
     pub status: u16,
-    /// 제한된 길이로 읽은 응답 본문입니다.
+    /// The body of the response read with a limited length.
     pub body: Vec<u8>,
 }
 
-/// 업데이트 검사 통신 또는 응답 검증 실패를 나타내는 안전한 오류입니다.
+/// A safe error indicating update check communication or response validation failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateCheckError {
-    /// 네트워크 요청을 완료하지 못했거나 릴리스 응답이 안전한 형식이 아닙니다.
+    /// Network request failure or an unsafe release response format.
     Network,
 }
 
-/// 업데이트 확인에 필요한 최소 HTTP 인터페이스입니다.
+/// The minimum HTTP interface required for update checking.
 pub trait ReleaseHttpClient: Send + Sync {
-    /// 제한된 응답 크기와 시간 제한을 사용하여 GET 요청을 보냅니다.
+    /// Send a GET request with a response size limit and a timeout.
     ///
-    /// `url`, `user_agent`, `timeout`, `max_bytes`를 그대로 적용해야 하며, 성공 시 본문 길이는
-    /// `max_bytes` 이하여야 합니다. 전송 또는 제한 위반은 `UpdateCheckError`로 반환합니다.
+    /// Use `url` , `user_agent` , `timeout` , and `max_bytes` as supplied. A successful response
+    /// has a body no larger than `max_bytes` . Return `UpdateCheckError` on a transport error or a
+    /// limit violation.
     fn get(
         &self,
         url: &str,
@@ -43,7 +44,7 @@ pub trait ReleaseHttpClient: Send + Sync {
     ) -> Result<HttpResponse, UpdateCheckError>;
 }
 
-/// ureq 기반의 HTTPS 전용 릴리스 HTTP 클라이언트입니다.
+/// A ureq-based HTTPS-only release HTTP client.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UreqHttpClient;
 
@@ -92,26 +93,26 @@ fn release_agent_config(user_agent: &str, timeout: Duration) -> ureq::config::Co
         .build()
 }
 
-/// 안전하게 표시할 새 버전 정보입니다.
+/// The new version information to be safely displayed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AvailableUpdate {
-    /// 비교를 통과한 새 버전입니다.
+    /// The new version that passes the comparison.
     pub version: Version,
-    /// GitHub의 HTTPS 릴리스 페이지입니다.
+    /// The HTTPS release page on GitHub.
     pub release_url: String,
 }
 
-/// 수동 업데이트 확인이 끝난 뒤 사용자에게 한 번 표시할 결과입니다.
+/// The result to be displayed to the user once manual update checking is complete.
 ///
-/// `Available`에는 검증이 끝난 정확한 GitHub 태그 URL만 포함됩니다. 자동 확인 결과는 사용자가
-/// 진행 중인 검사에 명시적으로 합류한 경우가 아니면 이 알림으로 생성되지 않습니다.
+/// `Available` contains only the exact, verified GitHub tag URL. Automatic checks do not produce
+/// this notice unless the user explicitly joined the check in progress.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateCheckNotice {
-    /// 현재 실행 중인 버전이 최신입니다.
+    /// The currently running version is the latest.
     Current,
-    /// 검증된 새 버전을 사용할 수 있습니다.
+    /// A verified newer version is available.
     Available(AvailableUpdate),
-    /// 네트워크 요청 또는 릴리스 응답 검증에 실패했습니다.
+    /// Failed network request or release response validation.
     Failed,
     /// The verified updater helper is waiting for this process to exit.
     InstallReady,
@@ -125,37 +126,37 @@ pub enum UpdateCheckNotice {
     UnofficialBuild,
 }
 
-/// 업데이트 검사가 시작된 사용자 의도를 구분합니다.
+/// Distinguishes the intent behind an update check.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateCheckIntent {
-    /// 시작 또는 일일 주기에 따른 자동 검사입니다.
+    /// Automatic checks based on start or daily schedule.
     Automatic,
-    /// 사용자가 메뉴에서 직접 요청한 검사입니다.
+    /// A check requested directly by the user from the menu.
     UserInitiated,
 }
 
-/// 업데이트 검사를 실제로 시작해야 하는지 나타냅니다.
+/// Defines whether the update check should actually be started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateCheckStart {
-    /// 호출자가 새 검사 작업자를 시작해야 합니다.
+    /// The caller must initiate a new check task.
     Started,
-    /// 검사 또는 설치가 이미 실행 중이므로 새 검사 작업자를 만들지 않습니다.
+    /// No new check task is created because the check or installation is already running.
     AlreadyRunning,
 }
 
-/// 사용자에게 표시할 업데이트 검사 상태입니다.
+/// Represents the update check status to be displayed to the user.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum UpdatePresentationStatus {
-    /// 아직 검사 결과가 없습니다.
+    /// The check result is not yet available.
     #[default]
     Idle,
-    /// 업데이트를 확인하고 있습니다.
+    /// An update check is in progress.
     Checking,
-    /// 새 버전을 사용할 수 있습니다.
+    /// A new version is available for use.
     Available,
-    /// 현재 버전이 최신입니다.
+    /// The current version is the latest.
     Current,
-    /// 업데이트 검사에 실패했습니다.
+    /// The update check has failed.
     Failed,
     /// The selected release assets are being downloaded and verified.
     Downloading,
@@ -163,14 +164,14 @@ pub enum UpdatePresentationStatus {
     Installing,
 }
 
-/// 사용자의 업데이트 메뉴 동작을 안전한 저장 상태로 해석한 결과입니다.
+/// The action to take for the update menu, based on the stored state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateUserAction {
-    /// 검사기가 검증해 저장한 업데이트를 사용자에게 제시합니다.
+    /// Offer the update that the checker verified and stored.
     Open(AvailableUpdate),
-    /// 호출자가 새 검사 작업자를 시작해야 합니다.
+    /// The caller must initiate a new check task.
     StartCheck,
-    /// 실행 중인 검사에 사용자 의도가 합쳐졌으므로 완료를 기다립니다.
+    /// Wait for the running check after adding the user's request to it.
     WaitForRunning,
 }
 
@@ -186,39 +187,43 @@ struct UpdatePresentationInner {
     install_in_progress: bool,
 }
 
-/// 업데이트 결과와 UI 스레드가 처리할 일회성 사용자 알림을 공유하는 상태입니다.
+/// State shared between the update checker and the UI thread that consumes one-time user notices.
 ///
-/// 복제본은 같은 내부 상태를 공유합니다. 검사 작업자는 결과만 기록하고, 대화상자와 브라우저 같은
-/// 사용자 상호작용은 `take_user_notice`로 결과를 소비한 UI 스레드가 담당해야 합니다.
+/// Clones share the same internal state. The check worker only records results. The UI thread must
+/// consume the results with `take_user_notice` and handle interactions such as showing dialogs or
+/// opening a browser.
 #[derive(Clone, Default)]
 pub struct UpdatePresentation {
     inner: Arc<Mutex<UpdatePresentationInner>>,
 }
 
 impl UpdatePresentation {
-    /// 검사 시작 권한을 원자적으로 획득하거나 실행 중인 검사에 사용자 의도를 합칩니다.
+    /// Atomically claim permission to start a check or add the user's request to one already in
+    /// progress.
     ///
-    /// 이미 자동 검사가 실행 중일 때 `UserInitiated`가 들어오면 새 작업자를 만들지 않고
-    /// 완료 결과를 사용자 요청으로 처리하도록 승격합니다.
-    /// 설치 중에는 검사 시작을 거절해 다운로드 상태와 재시작 알림을 보존합니다.
+    /// If `UserInitiated` arrives during an automatic check, promote the running check so its
+    /// result is handled as a user request, without starting a new worker. Reject new checks during
+    /// installation to preserve download state and restart notices.
     pub fn begin_check(&self, intent: UpdateCheckIntent) -> UpdateCheckStart {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         begin_check_locked(&mut inner, intent)
     }
 
-    /// 실행 중인 검사를 완료하고 상태와 일회성 사용자 알림을 원자적으로 기록합니다.
+    /// Completes the running check and atomically records the state and one-off user notification.
     ///
-    /// 유효한 사용자 의도가 있었으면 새 버전·최신 상태·검사 실패 중 하나를 알림으로 한 번 저장합니다.
-    /// 자동 검사에서 새 버전을 찾은 경우에도 알림을 만들며, 거절한 버전과 정확히 같을 때만
-    /// 자동 알림을 생략합니다.
+    /// For a valid user request, record one notice indicating a newer version, that the app is
+    /// current, or that the check failed. Automatic checks also produce a notice when they find a
+    /// newer version, unless it exactly matches the dismissed version.
     pub fn record_result(&self, result: Result<Option<AvailableUpdate>, UpdateCheckError>) {
         self.record_result_with_dismissed_version(result, None);
     }
 
-    /// 실행 중인 검사를 완료하고 저장된 거절 버전을 적용해 표시 결과를 기록합니다.
+    /// Completes the running check and applies the saved dismissed version to record the display
+    /// result.
     ///
-    /// `dismissed_version`은 자동 검사에만 적용됩니다. 수동 검사 또는 자동 검사 도중 합쳐진
-    /// 사용자 요청은 같은 버전을 이전에 거절했더라도 항상 결과 알림을 만듭니다.
+    /// `dismissed_version` applies only to automatic checks. A manual check or a user request that
+    /// joins an automatic check always produces a notice, even if the same version was dismissed
+    /// earlier.
     pub fn record_result_with_dismissed_version(
         &self,
         result: Result<Option<AvailableUpdate>, UpdateCheckError>,
@@ -260,7 +265,7 @@ impl UpdatePresentation {
         }
     }
 
-    /// 현재 사용자에게 표시할 업데이트 검사 상태를 반환합니다.
+    /// Returns the current update check status to be displayed to the user.
     pub fn status(&self) -> UpdatePresentationStatus {
         self.inner
             .lock()
@@ -268,7 +273,7 @@ impl UpdatePresentation {
             .status
     }
 
-    /// 현재 표시할 검증된 업데이트를 복사해 반환합니다.
+    /// Returns a copy of the validated update to be displayed.
     pub fn available_update(&self) -> Option<AvailableUpdate> {
         self.inner
             .lock()
@@ -277,10 +282,11 @@ impl UpdatePresentation {
             .clone()
     }
 
-    /// 사용자 메뉴 동작을 저장된 결과 표시 또는 원자적인 검사 시작 결정으로 변환합니다.
+    /// Transforms user menu actions into stored results or atomic check start decisions.
     ///
-    /// 결과 확인과 검사 시작을 같은 잠금에서 처리하므로 자동 검사 완료와 경합해 사용자 의도가
-    /// 사라지지 않습니다. `StartCheck`인 경우에만 호출자가 새 작업자를 만들어야 합니다.
+    /// Read the existing result and decide whether to start a check under the same lock so the
+    /// user's request cannot be lost if an automatic check finishes concurrently. The caller starts
+    /// a new worker only on `StartCheck` .
     pub fn begin_user_action(&self) -> UpdateUserAction {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         if inner.install_in_progress {
@@ -295,10 +301,11 @@ impl UpdatePresentation {
         }
     }
 
-    /// UI 스레드가 처리할 기존 일회성 브라우저 열기 요청을 소비합니다.
+    /// Consumes existing, one-time browser open requests handled by the UI thread.
     ///
-    /// 호환성을 위해 유지되는 API입니다. 새 UI는 `take_user_notice`로 모든 결과를 소비하고, 반환된
-    /// 업데이트를 대화상자로 제시한 뒤 사용자가 동의한 경우에만 검증된 URL을 열어야 합니다.
+    /// This API is retained for compatibility. The new UI must consume all results with
+    /// `take_user_notice` , present an available update in a dialog, and open the verified URL only
+    /// if the user agrees.
     pub fn take_open_request(&self) -> Option<AvailableUpdate> {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         if !inner.open_requested {
@@ -308,10 +315,10 @@ impl UpdatePresentation {
         inner.available.clone()
     }
 
-    /// 수동 업데이트 확인 결과를 정확히 한 번 반환합니다.
+    /// Return the result of a manual update check exactly once.
     ///
-    /// 백그라운드 작업자는 결과만 기록하며, 호출자는 UI 스레드에서 이 메서드를 호출해 대화상자 같은
-    /// 사용자 상호작용을 처리해야 합니다. 결과를 반환하면 같은 알림은 즉시 제거됩니다.
+    /// The background worker only records results. Call this method from the UI thread to handle
+    /// interactions such as showing a dialog. Returning a notice consumes it immediately.
     pub fn take_user_notice(&self) -> Option<UpdateCheckNotice> {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         let notice = inner.pending_user_notice.take();
@@ -321,20 +328,20 @@ impl UpdatePresentation {
         notice
     }
 
-    /// UI 스레드가 표시할 사용자 업데이트 결과를 한 번 저장합니다.
+    /// Stores the user update result that will be displayed on the UI thread.
     ///
-    /// 자동 검사로 이미 발견된 업데이트를 사용자가 메뉴에서 요청한 경우처럼 작업자가 새 요청을
-    /// 만들지 않고도 결과를 표시해야 할 때 사용합니다. 호출은 네트워크 I/O를 수행하지 않습니다.
+    /// Use this to display an update already found by an automatic check when the user requests it
+    /// from the menu, without starting a new request. This method performs no network I/O.
     pub fn queue_user_notice(&self, notice: UpdateCheckNotice) {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         inner.open_requested = false;
         inner.pending_user_notice = Some(notice);
     }
 
-    /// 현재 검증된 업데이트 버전의 자동 안내를 거절 처리합니다.
+    /// Dismiss automatic notices for the currently verified update version.
     ///
-    /// 표시 중인 업데이트와 버전이 정확히 일치할 때만 `true`를 반환합니다. 호출자는 성공한
-    /// 버전만 설정에 저장해야 하며, 이 메서드는 파일 I/O를 수행하지 않습니다.
+    /// Return `true` only if the version exactly matches the update on display. The caller should
+    /// persist the version only after a successful dismissal. This method performs no file I/O.
     pub fn dismiss_available_version(&self, version: &str) -> bool {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         if inner
@@ -353,10 +360,10 @@ impl UpdatePresentation {
         true
     }
 
-    /// 사용자가 승인한 검증된 업데이트를 설치 작업자 경계에 한 번 저장합니다.
+    /// Queue the verified update approved by the user once for the install worker.
     ///
-    /// 임의 URL 주입을 막기 위해 검사기가 보관한 전체 업데이트 값과 정확히 일치해야 합니다.
-    /// 실제 다운로드와 교체는 이 큐를 소비하는 별도 작업자가 수행해야 합니다.
+    /// To prevent arbitrary URL injection, the whole update value must exactly match the one stored
+    /// by the checker. A separate worker consumes the queue and downloads and applies the update.
     pub fn queue_install_request(&self, update: AvailableUpdate) -> bool {
         let mut inner = self.inner.lock().unwrap_or_else(|error| error.into_inner());
         if inner.available.as_ref() != Some(&update) || inner.install_in_progress {
@@ -373,7 +380,7 @@ impl UpdatePresentation {
         true
     }
 
-    /// 설치 작업자에게 전달할 검증된 업데이트를 정확히 한 번 반환합니다.
+    /// Return the verified update for the install worker exactly once.
     pub fn take_install_request(&self) -> Option<AvailableUpdate> {
         self.inner
             .lock()
@@ -430,7 +437,7 @@ fn begin_check_locked(
     UpdateCheckStart::Started
 }
 
-/// GitHub 릴리스만 조회하는 업데이트 검사기입니다.
+/// An update checker that only queries GitHub releases.
 #[derive(Clone, Debug)]
 pub struct UpdateChecker {
     current_version: Version,
@@ -440,11 +447,12 @@ pub struct UpdateChecker {
 }
 
 impl UpdateChecker {
-    /// 유효한 GitHub 저장소 메타데이터가 있을 때만 검사기를 만듭니다.
+    /// Creates the checker only when valid GitHub repository metadata is available.
     ///
-    /// `current_version`은 SemVer여야 하고 `repository_url`은 선택적 `.git`을 가진
-    /// `https://github.com/<owner>/<repo>` 형식이어야 합니다. `max_bytes`는 0보다 커야 하며,
-    /// 하나라도 만족하지 않으면 네트워크 작업 없이 `None`을 반환합니다.
+    /// `current_version` must be a SemVer version, and `repository_url` must have the form
+    /// `https://github.com/<owner>/<repo>` with an optional `.git` suffix. `max_bytes` must be
+    /// greater than zero. If any requirement is unmet, return `None` without making a network
+    /// request.
     pub fn new(
         current_version: &str,
         repository_url: Option<&str>,
@@ -460,12 +468,12 @@ impl UpdateChecker {
         })
     }
 
-    /// 마지막 검사 시각이 지났을 때만 최신 릴리스를 확인합니다.
+    /// Check the latest release only if the interval since the last check has elapsed.
     ///
-    /// `last_check` 뒤 24시간이 지나지 않았으면 요청 없이 `Ok(None)`을 반환합니다. 그 외에는
-    /// `client`로 최신 릴리스를 조회해 현재 버전보다 새롭고 정확한 GitHub 태그 페이지를 가진 경우만
-    /// `Ok(Some(...))`으로 반환합니다. 네트워크 실패와 비정상·과대·안전하지 않은 응답은 모두
-    /// `Err`로 반환하여 최신 상태로 오인하지 않습니다.
+    /// If less than 24 hours have passed since `last_check` , return `Ok(None)` without a request.
+    /// Otherwise, use `client` to fetch the latest release and return `Ok(Some(...))` only for a
+    /// newer release with an exact GitHub tag page. Return `Err` for network failures and
+    /// malformed, oversized, or unsafe responses so they are not mistaken for an up-to-date result.
     pub fn check_if_due(
         &self,
         client: &dyn ReleaseHttpClient,

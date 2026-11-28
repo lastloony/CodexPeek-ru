@@ -13,7 +13,7 @@ use windows::{
 
 use super::{RegistryBackend, RUN_KEY, VALUE_NAME};
 
-/// 현재 사용자 레지스트리의 Run 키를 사용하는 자동 시작 저장소입니다.
+/// WindowsRegistry storage uses the Run key from the current user's registry.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct WindowsRegistry;
 

@@ -1,4 +1,4 @@
-//! Win32 메시지 루프 진입점입니다.
+//! The entry point for the Win32 message loop.
 
 use std::io;
 
@@ -11,12 +11,12 @@ mod usage_popup;
 #[cfg(windows)]
 pub(crate) use platform::localized_message_box;
 
-/// 프로세스가 살아 있는 동안 이름 있는 뮤텍스를 보유하는 단일 인스턴스 가드입니다.
+/// A single-instance guard that holds a named mutex while the process is alive.
 pub struct SingleInstanceGuard {
     _inner: platform::SingleInstanceGuard,
 }
 
-/// 설정 또는 작업자를 시작하기 전에 단일 인스턴스 소유권을 획득합니다.
+/// Acquires the single-instance ownership before starting the settings or worker.
 pub fn acquire_single_instance() -> io::Result<SingleInstanceGuard> {
     #[cfg(windows)]
     {
@@ -28,7 +28,7 @@ pub fn acquire_single_instance() -> io::Result<SingleInstanceGuard> {
     }
 }
 
-/// 네이티브 단일 인스턴스 UI 메시지 루프를 실행합니다.
+/// Runs the native single-instance UI message loop.
 pub fn run(backend: &mut dyn UiBackend) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -44,10 +44,10 @@ pub fn run(backend: &mut dyn UiBackend) -> io::Result<()> {
     }
 }
 
-/// 프로필 대화상자의 검증된 결과를 애플리케이션 계층의 타입 지정 UI 의도로 변환합니다.
+/// Transforms validated profile dialog results into type-specific UI actions.
 ///
-/// 입력에 포함된 프로필 식별자와 정규화된 표시 이름을 그대로 보존하며 I/O나 프로세스 변경은
-/// 수행하지 않습니다. 실제 작업은 `UiBackend`가 UI 스레드 밖에서 예약해야 합니다.
+/// Preserves the original profile identifier and normalized display name I/O or process changes do
+/// not occur; the actual work must be scheduled by the `UiBackend` outside the UI thread.
 pub fn profile_dialog_ui_action(action: ProfileDialogAction) -> UiAction {
     match action {
         ProfileDialogAction::Add(label) => UiAction::AddUsageProfile(label),
@@ -58,19 +58,21 @@ pub fn profile_dialog_ui_action(action: ProfileDialogAction) -> UiAction {
     }
 }
 
-/// 로그인 확인 결과를 일반 또는 확인 완료 backend 호출로 구분한 안전한 UI 전달 방식입니다.
+/// A safe UI dispatch enum for distinguishing between backend calls with login confirmation results
+/// or completion.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfileLoginDispatch {
-    /// 브라우저 로그인을 예약하지 않는 일반 UI 동작입니다.
+    /// A normal UI action without browser login scheduling.
     Normal(UiAction),
-    /// 사용자 확인 뒤에만 호출할 로그인 허용 UI 동작입니다.
+    /// A UI action to call only after user confirmation.
     Confirmed(UiAction),
 }
 
-/// 한 번의 브라우저 로그인 확인에 필요한 선택 프로필 표시 정보와 안정적인 UI 동작입니다.
+/// A struct containing the type-specific UI action request for confirming browser login.
 ///
-/// 표시 이름은 확인 창에만 사용하고 로그·경로·환경에 전달하지 않습니다. 추가 취소는 프로필 생성
-/// 동작을 유지하지만 기존 프로필 로그인 취소는 아무 작업도 만들지 않습니다.
+/// The display name is used only in the confirmation window and is not passed to logs, paths, or
+/// environment variables. Additional cancellation maintains the profile creation action, but
+/// existing profile login cancellation does not create any action.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileLoginConfirmationRequest {
     label: String,
@@ -78,25 +80,25 @@ pub struct ProfileLoginConfirmationRequest {
     cancelled_action: Option<UiAction>,
 }
 
-/// 사용량 소진 예측 기록 삭제 확인에 필요한 타입 지정 UI 동작입니다.
+/// A type-specific UI action request for confirming the deletion of usage forecast records.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageForecastClearConfirmationRequest {
     confirmed_action: UiAction,
 }
 
 impl UsageForecastClearConfirmationRequest {
-    /// 사용자 확인 결과를 backend에 전달할 동작으로 변환합니다.
+    /// A function that converts the user confirmation result into a backend dispatch action.
     ///
-    /// 확인하지 않으면 아무 동작도 만들지 않으며, 이 함수는 I/O를 수행하지 않습니다.
+    /// If not confirmed, no action is created, and this function does not perform I/O.
     pub fn resolve(self, confirmed: bool) -> Option<UiAction> {
         confirmed.then_some(self.confirmed_action)
     }
 }
 
-/// 사용량 소진 예측 기록 삭제 동작을 소유 창 확인 요청으로 변환합니다.
+/// Converts the usage forecast clear action into a owner confirmation request.
 ///
-/// 확인 창의 실제 표시와 owner 연결은 Windows 플랫폼 경계가 담당하고, 이 함수는 UI 동작을
-/// 해석하는 순수한 계약만 제공합니다.
+/// The actual display and owner connection of the confirmation window are handled by the Windows
+/// platform boundary, and this function provides a pure contract for interpreting the UI action.
 pub fn usage_forecast_clear_confirmation_request(
     action: &UiAction,
 ) -> Option<UsageForecastClearConfirmationRequest> {
@@ -106,15 +108,16 @@ pub fn usage_forecast_clear_confirmation_request(
 }
 
 impl ProfileLoginConfirmationRequest {
-    /// 확인 창에서 식별할 선택 프로필 표시 이름을 반환합니다.
+    /// Returns the selected profile display name that can be identified in the confirmation window.
     pub fn label(&self) -> &str {
         &self.label
     }
 
-    /// 사용자 확인 결과를 backend 전달 방식으로 변환합니다.
+    /// Transforms the user confirmation result into a backend dispatch action.
     ///
-    /// 확인하면 `Confirmed`, 추가 취소면 로그인 없는 `Normal`, 기존 프로필 로그인 취소면 `None`을
-    /// 반환합니다. 이 함수는 I/O나 브라우저 실행을 수행하지 않습니다.
+    /// Returns `Confirmed` if confirmed, `Normal` if additional cancellation, and `None` if
+    /// existing profile login cancellation. This function does not perform I/O or execute the
+    /// browser.
     pub fn resolve(self, confirmed: bool) -> Option<ProfileLoginDispatch> {
         if confirmed {
             Some(ProfileLoginDispatch::Confirmed(self.confirmed_action))
@@ -124,10 +127,11 @@ impl ProfileLoginConfirmationRequest {
     }
 }
 
-/// 로그인을 예약할 수 있는 UI 동작을 선택 프로필 표시 이름이 포함된 확인 요청으로 변환합니다.
+/// Converts the UI action to schedule browser login with the included profile display name.
 ///
-/// 계정 추가, 상위 로그인, 관리자 재로그인을 한 경계로 모읍니다. 상위 로그인은 확인 시점의 선택
-/// 프로필 ID로 고정하고, 찾을 수 없는 ID나 로그인과 무관한 동작은 `None`을 반환합니다.
+/// Gathers accounts, top logins, and administrator relogs. Top logins are fixed at the point of
+/// confirmation with the selected profile ID, and if an ID is not found or the login is unrelated,
+/// `None` is returned.
 pub fn profile_login_confirmation_request(
     action: &UiAction,
     settings: &UiSettings,
@@ -164,7 +168,7 @@ pub fn profile_login_confirmation_request(
     }
 }
 
-/// 진단 모드에서 부모 프로세스의 콘솔에 연결합니다.
+/// Attaches the parent console in diagnostic mode.
 pub fn attach_parent_console() {
     #[cfg(windows)]
     unsafe {
@@ -172,9 +176,10 @@ pub fn attach_parent_console() {
     }
 }
 
-/// 검증된 ChatGPT 로그인 페이지를 기본 브라우저로 엽니다.
+/// Opens the validated ChatGPT login page as the default browser.
 ///
-/// app-server가 제공한 OpenAI HTTPS 인증 URL만 허용하며, 그 외 URL은 브라우저로 전달하지 않습니다.
+/// Only allows HTTPS authentication URLs provided by the app-server, and does not forward other
+/// URLs to the browser.
 pub(crate) fn open_validated_login_page(url: &str) -> io::Result<()> {
     #[cfg(windows)]
     {
@@ -187,7 +192,7 @@ pub(crate) fn open_validated_login_page(url: &str) -> io::Result<()> {
     }
 }
 
-/// Windows 사용자 UI 언어 식별자와 로캘 이름을 반환합니다.
+/// Returns the Windows user UI language identifier and the locale name.
 pub fn user_ui_language() -> (Option<u16>, Option<String>) {
     #[cfg(windows)]
     unsafe {
@@ -199,12 +204,12 @@ pub fn user_ui_language() -> (Option<u16>, Option<String>) {
     }
 }
 
-/// 진단 결과를 민감 정보가 없는 모달 Windows 대화 상자로 표시합니다.
+/// Displays diagnostic summary results in a non-sensitive modal Windows dialog.
 pub fn show_diagnostic_summary(title: &str, message: &str) -> io::Result<()> {
     show_localized_diagnostic_summary(title, message, crate::Language::English)
 }
 
-/// 진단 요약과 기본 버튼을 선택한 UI 언어로 표시합니다.
+/// Displays the diagnostic summary and a default button with the selected UI language.
 pub(crate) fn show_localized_diagnostic_summary(
     title: &str,
     message: &str,

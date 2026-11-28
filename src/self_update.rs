@@ -31,55 +31,55 @@ const HELPER_READY_TIMEOUT: Duration = Duration::from_secs(5);
 const RESTART_READY_TIMEOUT: Duration = Duration::from_secs(15);
 static UPDATE_NONCE: AtomicU64 = AtomicU64::new(0);
 
-/// 자동 업데이트 준비 또는 적용이 안전하게 완료되지 못한 이유입니다.
+/// Reasons why preparing or applying an automatic update could not complete safely.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelfUpdateError {
-    /// 네트워크 요청이 실패했거나 성공 상태가 아니었습니다.
+    /// Network requests failed or the response status was not successful.
     Network,
-    /// 공식 릴리스 메타데이터가 예상한 계약과 일치하지 않습니다.
+    /// The official release metadata does not match the expected contract.
     InvalidMetadata,
-    /// 사용자가 선택한 버전과 다시 조회한 공식 latest release가 일치하지 않습니다.
+    /// The version selected by the user does not match the latest official release retrieved.
     SelectionMismatch,
-    /// 응답이나 릴리스 파일이 허용 크기를 초과했습니다.
+    /// The response or release file exceeds the permitted size limit.
     TooLarge,
-    /// 다운로드한 실행 파일의 길이 또는 SHA-256이 일치하지 않습니다.
+    /// The length of the downloaded executable or its SHA-256 hash does not match.
     Integrity,
-    /// 파일 준비 또는 정리 작업이 실패했습니다.
+    /// File preparation or cleanup operations failed.
     Io,
-    /// 헬퍼가 받은 경로 또는 프로세스 정보가 안전한 형태가 아닙니다.
+    /// The path or process information received by the helper is not in a safe format.
     InvalidPlan,
-    /// 기존 프로세스가 제한 시간 안에 종료되지 않았습니다.
+    /// The existing process did not terminate within the specified time limit.
     WaitFailed,
-    /// 검증된 실행 파일로 원자 교체하지 못했습니다.
+    /// Could not atomically replace the current executable with the verified executable.
     ReplaceFailed,
-    /// 새 실행 파일을 시작하지 못했습니다.
+    /// Failed to launch the new executable.
     RelaunchFailed,
-    /// 별도 업데이트 헬퍼를 시작하거나 준비 완료를 확인하지 못했습니다.
+    /// Could not launch the separate update helper or confirm that it was ready.
     HelperStartFailed,
-    /// 새 실행 파일 시작 실패 후 기존 실행 파일 복원에 실패했습니다.
+    /// Rollback failed after the failure to launch the new executable.
     RollbackFailed,
-    /// readiness 실패 후 새 프로세스의 종료를 확인하지 못했습니다.
+    /// Could not confirm that the new process exited after its readiness check failed.
     TerminationFailed,
 }
 
-/// 크기 제한을 적용해 내려받은 HTTPS 응답입니다.
+/// An HTTPS response downloaded with a size limit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DownloadResponse {
-    /// HTTP 상태 코드입니다.
+    /// HTTP status code.
     pub status: u16,
-    /// redirect가 끝난 최종 HTTPS URL입니다.
+    /// The final HTTPS URL after redirection.
     pub final_url: String,
-    /// 제한된 크기로 읽은 응답 본문입니다.
+    /// Response body read up to the configured limit.
     pub body: Vec<u8>,
 }
 
-/// self-update에 필요한 최소 HTTP 경계입니다.
+/// The minimal HTTP interface needed for self-update.
 pub trait SelfUpdateHttpClient: Send + Sync {
-    /// HTTPS URL을 제한된 시간과 크기로 내려받습니다.
+    /// Download an HTTPS URL within the given time and size limits.
     fn get(&self, url: &str, max_bytes: usize) -> Result<DownloadResponse, SelfUpdateError>;
 }
 
-/// Windows 신뢰 저장소를 사용하는 실제 self-update HTTP 클라이언트입니다.
+/// The self-update HTTP client backed by the Windows trust store.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct UreqSelfUpdateHttpClient;
 
@@ -120,9 +120,9 @@ impl SelfUpdateHttpClient for UreqSelfUpdateHttpClient {
     }
 }
 
-/// EOF 확인용 한 바이트만 추가로 읽고, 상한 이하의 본문만 반환합니다.
-/// `ureq::BodyWithConfig::limit`는 정확히 상한 크기인 본문도 EOF 확인 중 거절하므로
-/// 표준 `Read::take`로 읽기를 제한하고 실제 길이를 별도로 검사합니다.
+/// Read at most one extra byte to check for EOF, and return the body only if it fits within the
+/// limit. `ureq::BodyWithConfig::limit` rejects even a body whose size is exactly the limit when
+/// checking for EOF, so use `Read::take` to limit the read and check the actual length separately.
 fn read_download_body(body: &mut ureq::Body, max_bytes: u64) -> Result<Vec<u8>, SelfUpdateError> {
     let read_limit = max_bytes.checked_add(1).ok_or(SelfUpdateError::TooLarge)?;
     let mut bytes = Vec::new();
@@ -136,38 +136,39 @@ fn read_download_body(body: &mut ureq::Body, max_bytes: u64) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
-/// 검증된 GitHub Release asset 메타데이터입니다.
+/// Validated GitHub Release asset metadata.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseAsset {
-    /// 릴리스에 게시된 정확한 파일명입니다.
+    /// The exact filename published to the release.
     pub name: String,
-    /// 공식 GitHub release download HTTPS URL입니다.
+    /// The official GitHub release download HTTPS URL.
     pub download_url: String,
-    /// GitHub 메타데이터에 게시된 바이트 길이입니다.
+    /// The byte length published on GitHub metadata.
     pub size: u64,
 }
 
-/// 다운로드 가능한 공식 CodexPeek self-update 릴리스입니다.
+/// An official CodexPeek release available for self-update.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SelfUpdateRelease {
-    /// 현재 실행 버전보다 높은 안정 SemVer입니다.
+    /// A stable SemVer greater than the currently running version.
     pub version: Version,
-    /// `v<version>` 형식의 GitHub 태그입니다.
+    /// GitHub tag in the form `v<version>` .
     pub tag_name: String,
-    /// 브라우저에서 표시할 공식 릴리스 페이지입니다.
+    /// The official release page to display in the browser.
     pub release_url: String,
-    /// 교체에 사용할 raw Windows x64 실행 파일입니다.
+    /// The raw Windows x64 executable file to use for the replacement.
     pub executable: ReleaseAsset,
-    /// 실행 파일 해시를 제공하는 manifest입니다.
+    /// The manifest providing checksums for the executable.
     pub checksums: ReleaseAsset,
 }
 
-/// 현재 버전과 비교할 공식 GitHub latest-release API URL을 반환합니다.
+/// Return the official GitHub API URL used to compare the latest release with the current version.
 pub fn release_api_url() -> String {
     format!("https://api.github.com/repos/{RELEASE_REPOSITORY}/releases/latest")
 }
 
-/// 공식 latest-release 메타데이터를 조회하고 더 높은 버전의 self-update만 반환합니다.
+/// Fetch the official latest release metadata and return a self-update only if its version is
+/// newer.
 pub fn fetch_available_self_update(
     client: &dyn SelfUpdateHttpClient,
     current_version: &str,
@@ -278,41 +279,44 @@ fn raw_executable_asset_name(version: &Version) -> String {
     format!("codex-peek-v{version}-windows-x86_64.exe")
 }
 
-/// 검증을 마치고 대상 경로에 동기화한 교체 후보 실행 파일입니다.
+/// A candidate replacement executable that has been verified and synced to disk at its destination
+/// path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerifiedExecutable {
-    /// 새로 만든 staging 파일 경로입니다.
+    /// The path to the newly created staging file.
     pub path: PathBuf,
-    /// 헬퍼가 교체 직전에 다시 확인할 SHA-256입니다.
+    /// The SHA-256 hash that the helper checks again immediately before replacement.
     pub sha256: [u8; 32],
-    /// 검증된 파일 길이입니다.
+    /// The size of the verified file.
     pub size: u64,
 }
 
-/// 다운로드·검증과 임시 파일 준비를 끝내고 헬퍼 시작만 남은 업데이트입니다.
+/// An update that has been downloaded and verified and whose temporary files are ready. Only
+/// launching the helper remains.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PreparedUpdateHelper {
-    /// 다시 검증한 공식 최신 버전입니다.
+    /// The official latest release, revalidated against the selected version.
     pub version: Version,
-    /// 현재 실행 파일을 복사해 만든 임시 helper EXE입니다.
+    /// The temporary helper EXE created by copying the current executable file.
     pub helper_path: PathBuf,
-    /// helper mode에 전달할 원자 교체 계획입니다.
+    /// The replacement plan to be passed to the helper mode.
     pub plan: HelperPlan,
 }
 
-/// 준비 완료를 확인한 별도 업데이트 헬퍼입니다.
+/// A spawned update helper that has confirmed readiness for the update.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SpawnedUpdateHelper {
-    /// helper가 설치할 버전입니다.
+    /// The version the helper will install.
     pub version: Version,
-    /// 종료 후 정리 대상으로 예약할 임시 helper EXE 경로입니다.
+    /// Path to the temporary helper executable to clean up after it exits.
     pub helper_path: PathBuf,
 }
 
-/// UI가 선택한 업데이트를 공식 latest release와 다시 대조하고 모든 교체 파일을 준비합니다.
+/// Recheck the update selected in the UI against the official latest release and prepare all files
+/// needed for replacement.
 ///
-/// 네트워크와 파일 I/O는 호출 스레드에서 실행되므로 UI는 이 함수를 worker thread에서 호출해야
-/// 합니다. 성공하더라도 현재 프로세스나 기존 실행 파일은 변경하지 않습니다.
+/// Network and file I/O run on the calling thread, so the UI must call this function from a worker
+/// thread. Success leaves the current process and executable untouched.
 pub fn prepare_update_helper(
     client: &dyn SelfUpdateHttpClient,
     selected: &crate::AvailableUpdate,
@@ -373,10 +377,10 @@ pub fn prepare_update_helper(
     prepared
 }
 
-/// 준비된 helper mode 프로세스를 시작하고 준비 완료 신호를 제한 시간 동안 기다립니다.
+/// Start the prepared helper process and wait for its readiness signal up to the timeout.
 ///
-/// 성공한 뒤 호출자는 기존 앱을 정상 종료해야 합니다. helper가 기존 프로세스 종료를 기다린 뒤
-/// 교체·rollback·재실행을 수행합니다.
+/// On success, the caller must shut down the current app normally. The helper waits for the current
+/// process to exit, then handles replacement, rollback, and relaunch.
 pub fn spawn_prepared_update_helper(
     prepared: PreparedUpdateHelper,
 ) -> Result<SpawnedUpdateHelper, SelfUpdateError> {
@@ -417,7 +421,8 @@ pub fn spawn_prepared_update_helper(
     Err(SelfUpdateError::HelperStartFailed)
 }
 
-/// 선택 검증, 다운로드, helper 복사와 helper 시작을 한 번에 수행합니다.
+/// Validate the selected release, download the update, copy the helper, and start it in one
+/// operation.
 pub fn prepare_and_spawn_update_helper(
     client: &dyn SelfUpdateHttpClient,
     selected: &crate::AvailableUpdate,
@@ -435,7 +440,8 @@ pub fn prepare_and_spawn_update_helper(
     spawn_prepared_update_helper(prepared)
 }
 
-/// checksum manifest와 raw EXE를 제한된 크기로 내려받아 새 staging 파일로 저장합니다.
+/// Download the checksum manifest and raw EXE with size limits, and save the executable to a new
+/// staging file.
 pub fn download_verified_executable(
     client: &dyn SelfUpdateHttpClient,
     release: &SelfUpdateRelease,
@@ -559,31 +565,33 @@ fn valid_staging_path(path: &Path) -> bool {
         && !path.exists()
 }
 
-/// 별도 헬퍼 프로세스가 수행할 원자 교체 계획입니다.
+/// A detached helper process's atomic replacement plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HelperPlan {
-    /// 종료를 기다릴 기존 CodexPeek 프로세스 ID입니다.
+    /// Process ID of the running CodexPeek instance whose exit the helper must wait for.
     pub parent_pid: u32,
-    /// 기존 실행 파일의 절대 경로입니다.
+    /// The absolute path to the original executable file.
     pub target: PathBuf,
-    /// 이미 내려받고 검증한 동일 디렉터리의 staging 파일입니다.
+    /// The staging file in the same directory, already downloaded and verified.
     pub staged: PathBuf,
-    /// 교체 실패 시 복원할 동일 디렉터리의 backup 파일입니다.
+    /// The backup file in the same directory, to be restored in case of replacement failure.
     pub backup: PathBuf,
-    /// helper가 인수를 검증한 뒤 부모에게 준비 완료를 알릴 전용 파일입니다.
+    /// Dedicated file used by the helper to signal readiness to the parent after validating the
+    /// arguments.
     pub ready: PathBuf,
-    /// 새 실행 파일이 UI 초기화를 마쳤음을 helper에 알리는 전용 파일입니다.
+    /// Dedicated file used to notify the helper that the new executable has finished initializing
+    /// its UI.
     pub restart_ready: PathBuf,
-    /// staging 파일의 검증된 SHA-256입니다.
+    /// The verified SHA-256 of the staging file.
     pub expected_sha256: [u8; 32],
-    /// staging 파일의 검증된 바이트 길이입니다.
+    /// The verified byte length of the staging file.
     pub expected_size: u64,
-    /// 업데이트 후 다시 전달할 안전한 앱 실행 인수입니다.
+    /// The safe application execution arguments to be passed after the update.
     pub relaunch_args: Vec<OsString>,
 }
 
 impl HelperPlan {
-    /// Unicode 경로를 손실 없이 전달하는 내부 helper mode 인수로 직렬화합니다.
+    /// Serialize the plan as internal helper-mode arguments, preserving Unicode paths without loss.
     pub fn encode_arguments(&self) -> Vec<OsString> {
         let mut arguments = vec![
             OsString::from(HELPER_MODE_ARGUMENT),
@@ -609,10 +617,11 @@ impl HelperPlan {
         arguments
     }
 
-    /// 앱의 원시 `OsString` 실행 인수에서 내부 helper mode 계획만 엄격하게 복원합니다.
+    /// Strictly parse only the internal helper-mode plan from the app's raw `OsString` arguments.
     ///
-    /// 첫 인수가 helper marker가 아니면 `Ok(None)`이며, marker 뒤 형식이 조금이라도 다르면
-    /// `InvalidPlan`입니다. 따라서 일반 앱 인수와 helper 인수를 안전하게 구분할 수 있습니다.
+    /// Return `Ok(None)` if the first argument is not the helper marker, and `InvalidPlan` if the
+    /// remaining arguments deviate from the required format. This separates ordinary app arguments
+    /// from helper arguments.
     pub fn decode_arguments(
         arguments: impl IntoIterator<Item = OsString>,
     ) -> Result<Option<Self>, SelfUpdateError> {
@@ -687,7 +696,8 @@ impl HelperPlan {
     }
 }
 
-/// helper 교체 순서를 운영체제와 분리해 실패 경로를 단위 테스트할 수 있게 하는 경계입니다.
+/// An interface that separates the helper's replacement sequence from the operating system so
+/// failure paths can be unit-tested.
 pub trait SelfUpdateProcess {
     /// Waits for the exact child process to report UI readiness while confirming it stays alive.
     fn wait_for_restart_ready(
@@ -700,47 +710,47 @@ pub trait SelfUpdateProcess {
 }
 
 pub trait SelfUpdatePlatform {
-    /// 기존 프로세스가 종료될 때까지 제한된 시간 동안 기다립니다.
+    /// Wait for the existing process to exit, up to the timeout.
     fn wait_for_exit(&self, process_id: u32, timeout: Duration) -> Result<(), SelfUpdateError>;
-    /// staging 파일을 target으로 교체하면서 기존 target을 backup으로 보존합니다.
+    /// Replace the target with the staging file while preserving the original target as a backup.
     fn replace_with_backup(
         &self,
         target: &Path,
         staged: &Path,
         backup: &Path,
     ) -> Result<(), SelfUpdateError>;
-    /// 새 파일 시작 실패 뒤 backup을 target으로 복원합니다.
+    /// Rolls back to the target by restoring the backup if the new file start fails.
     fn rollback(&self, target: &Path, backup: &Path) -> Result<(), SelfUpdateError>;
-    /// 대상 실행 파일을 비동기로 다시 시작합니다.
+    /// Asynchronously restarts the target executable.
     fn relaunch(
         &self,
         target: &Path,
         arguments: &[OsString],
         restart_ready: Option<&Path>,
     ) -> Result<Box<dyn SelfUpdateProcess>, SelfUpdateError>;
-    /// 성공한 교체 뒤 더 이상 필요 없는 backup을 제거합니다.
+    /// Removes the backup file after a successful replacement, as it is no longer needed.
     fn remove_backup(&self, backup: &Path) -> Result<(), SelfUpdateError>;
 }
 
-/// 헬퍼가 완료한 최종 상태입니다.
+/// The helper's final outcome.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HelperOutcome {
-    /// 새 실행 파일로 교체하고 재실행했습니다.
+    /// The executable was successfully replaced and restarted.
     Updated,
-    /// 새 실행 파일 재실행 실패 뒤 기존 실행 파일을 복원하고 재실행했습니다.
+    /// The new executable restart failed, and the original executable was restored and restarted.
     RolledBack,
 }
 
-/// 검증된 계획을 실제 Windows 헬퍼 순서로 적용합니다.
+/// Apply the verified plan using the Windows update helper sequence.
 pub fn native_update_helper(plan: &HelperPlan) -> Result<HelperOutcome, SelfUpdateError> {
     apply_update_helper(&NativeSelfUpdatePlatform, plan)
 }
 
-/// 원시 앱 인수에서 helper mode를 처리합니다.
+/// Handle helper mode from the app's raw launch arguments.
 ///
-/// 일반 실행이면 `Ok(None)`입니다. helper mode이면 준비 완료 파일을 내구성 있게 만든 뒤 기존
-/// 프로세스 종료를 기다리고 교체를 적용합니다. 앱의 `OsString` 손실 변환과 single-instance 획득
-/// 전에 호출해야 합니다.
+/// Return `Ok(None)` for a normal launch. In helper mode, durably create the readiness file, wait
+/// for the existing process to exit, then apply the replacement. Call this before any lossy
+/// conversion of the app's `OsString` arguments and before acquiring the single-instance lock.
 pub fn run_update_helper_mode(
     arguments: impl IntoIterator<Item = OsString>,
 ) -> Result<Option<HelperOutcome>, SelfUpdateError> {
@@ -758,7 +768,7 @@ pub fn run_update_helper_mode(
     result.map(Some)
 }
 
-/// 주입된 플랫폼 경계로 wait, replace, rollback, relaunch 순서를 수행합니다.
+/// Wait, replace, roll back, and relaunch through the injected platform interface, in that order.
 pub fn apply_update_helper(
     platform: &dyn SelfUpdatePlatform,
     plan: &HelperPlan,
