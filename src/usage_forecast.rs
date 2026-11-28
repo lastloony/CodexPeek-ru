@@ -15,12 +15,14 @@ const COMMAND_CAPACITY: usize = 64;
 const SAVE_DEBOUNCE: Duration = Duration::from_secs(10);
 const CONTROL_WAKE_INTERVAL: Duration = Duration::from_millis(50);
 
-/// 성공한 조회 표본을 비동기로 보관하고 창별 예측을 캐시하는 서비스입니다.
+/// A service that stores successful lookup samples asynchronously and caches usage forecasts per
+/// window.
 ///
-/// 표본 전달과 UI 조회는 파일 I/O를 수행하지 않습니다. 이력 읽기·저장은 전용 worker에서
-/// 실행하며, 저장 실패는 다음 dirty 저장 시도까지 보존되고 폴링 또는 마지막 정상 표시에 영향을
-/// 주지 않습니다. 종료 시 저장 완료와 worker join이 필요하면 반드시 [`Self::stop`]을 호출해야
-/// 하며, `Drop`은 UI 종료를 막지 않도록 종료 요청만 전달합니다.
+/// Lookup and UI queries do not perform file I/O. History reading and writing are performed in a
+/// dedicated worker, and failures to save do not affect polling or the last normal appearance if
+/// they are retained until the next dirty save attempt. To ensure completion and worker join when
+/// stopping, you must always call `Self::stop` , and `Drop` should only pass through termination
+/// requests, not prevent UI termination.
 pub struct UsageForecastService {
     samples: mpsc::SyncSender<ForecastSample>,
     controls: mpsc::Sender<ForecastControl>,
@@ -69,7 +71,7 @@ enum ForecastControl {
     Stop,
 }
 
-/// `UsageForecastService`를 폴링 성공 표본 sink로 사용합니다.
+/// Uses `UsageForecastService` as a polling success sample sink.
 impl UsageSampleSink for UsageForecastService {
     fn record_success(&self, id: UsageProfileId, usage: &CodexUsage, observed_at: SystemTime) {
         let generation = {
@@ -93,10 +95,11 @@ impl UsageSampleSink for UsageForecastService {
 }
 
 impl UsageForecastService {
-    /// 지정 저장소와 활성 프로필로 예측 worker를 시작합니다.
+    /// Starts the usage forecast worker with the specified repository and active profile.
     ///
-    /// 기존 이력은 worker가 시작 시 읽습니다. 로드 실패는 안전 진단으로만 남기고 빈 이력으로
-    /// 계속 실행합니다. `policy`는 캐시 신선도와 순수 예측 계산에 사용됩니다.
+    /// Reads existing history when the worker starts. Failure to load history is logged as a safe
+    /// diagnostic and continues with an empty history. The `policy` is used for cache freshness and
+    /// pure forecast calculations.
     pub fn start(
         store: UsageHistoryStore,
         active_profiles: impl IntoIterator<Item = UsageProfileId>,
@@ -135,7 +138,7 @@ impl UsageForecastService {
         }
     }
 
-    /// 새 프로필을 이력 수집·예측 대상으로 등록합니다.
+    /// Registers a new profile as an history collection and forecast target.
     pub fn add_profile(&self, profile_id: UsageProfileId) {
         let _lifecycle = lock(&self.lifecycle_lock);
         let active = {
@@ -147,7 +150,8 @@ impl UsageForecastService {
         let _ = self.controls.send(ForecastControl::Add { active });
     }
 
-    /// 지정 프로필의 표본과 캐시를 제거하고 늦게 도착한 표본을 무효화합니다.
+    /// Removes the sample and cache associated with the specified profile and invalidates
+    /// late-arriving samples.
     pub fn remove_profile(&self, profile_id: UsageProfileId) {
         let _lifecycle = lock(&self.lifecycle_lock);
         let active = {
@@ -166,7 +170,7 @@ impl UsageForecastService {
             .send(ForecastControl::Remove { profile_id, active });
     }
 
-    /// 모든 이력과 캐시를 제거하고 이미 큐에 있던 표본을 무효화합니다.
+    /// Removes all samples and cache, and invalidates samples already present in the queue.
     pub fn clear_all(&self) {
         let _lifecycle = lock(&self.lifecycle_lock);
         let active = {
@@ -183,10 +187,10 @@ impl UsageForecastService {
         let _ = self.controls.send(ForecastControl::Clear { active });
     }
 
-    /// 예측 수집과 표시를 함께 켜거나 끕니다.
+    /// Enables or disables the prediction collection and display together.
     ///
-    /// 비활성화하면 기존 캐시를 즉시 숨기며, 다시 켜도 새 성공 표본이 도착하기 전에는 오래된
-    /// 캐시를 재사용하지 않습니다.
+    /// When disabled, immediately clears the existing cache and does not reuse stale samples until
+    /// the new successful sample arrives; it does not use the old cache.
     pub fn set_enabled(&self, enabled: bool) {
         let _lifecycle = lock(&self.lifecycle_lock);
         let active = {
@@ -207,10 +211,11 @@ impl UsageForecastService {
         let _ = self.controls.send(ForecastControl::SetEnabled { active });
     }
 
-    /// 지정 시각에서 여전히 신선한 프로필·창 예측을 복사합니다.
+    /// Copies the fresh profile and window prediction from the specified timestamp.
     ///
-    /// 캐시 읽기는 파일 I/O를 하지 않습니다. 마지막 성공 표본이 정책의 신선도 한계를 넘으면
-    /// 오래된 계산 결과 대신 [`ForecastResult::Stale`]를 반환합니다.
+    /// The cache read does not perform file I/O. If the freshness limit of the policy is exceeded
+    /// by the last successful observation, it returns `ForecastResult::Stale` instead of the old
+    /// calculation result.
     pub fn forecast_at(
         &self,
         profile_id: UsageProfileId,
@@ -233,11 +238,11 @@ impl UsageForecastService {
         })
     }
 
-    /// 지정한 사용량 창의 최근 소비 속도 평가를 복사합니다.
+    /// Copies the recent consumption rate assessment of the specified usage window.
     ///
-    /// `profile_id`와 `window_kind`가 활성 캐시에 없으면 `None`을 반환합니다. `now` 기준으로
-    /// 캐시가 오래되었으면 점 색상이 오래된 측정값을 나타내지 않도록 `Unavailable`을 반환합니다.
-    /// 파일 I/O는 수행하지 않습니다.
+    /// If `profile_id` and `window_kind` are not present in the active cache, it returns `None` .
+    /// If the cache is stale according to `now` , it returns `Unavailable` to indicate that the old
+    /// measurement values are not represented by a faded color. It does not perform file I/O.
     pub fn pace_at(
         &self,
         profile_id: UsageProfileId,
@@ -260,10 +265,11 @@ impl UsageForecastService {
         })
     }
 
-    /// 지정한 프로필과 사용량 창의 캐시된 최근 일별 증가량을 반환합니다.
+    /// Returns the cached recent daily increase for the specified profile and usage window.
     ///
-    /// 파일을 직접 읽지 않고 마지막 성공 관측으로 갱신된 캐시만 사용합니다. 서비스가
-    /// 비활성화되었거나 해당 창의 성공 관측이 아직 없으면 `None`을 반환합니다.
+    /// Does not read the file directly; it uses only the cache updated by the last successful
+    /// observation. It returns `None` if the service is disabled or if there are no successful
+    /// observations for the given window.
     pub fn daily_usage_at(
         &self,
         profile_id: UsageProfileId,
@@ -279,12 +285,12 @@ impl UsageForecastService {
             .map(|cached| cached.daily_usage.clone())
     }
 
-    /// worker에서 발생한 민감정보 없는 이력 진단을 가져옵니다.
+    /// Retrieves anonymous diagnostic records originating from the worker.
     pub fn take_diagnostics(&self) -> Vec<SafeDiagnostic> {
         std::mem::take(&mut lock(&self.shared).diagnostics)
     }
 
-    /// 보류된 저장을 완료하고 worker 종료를 기다립니다.
+    /// Completes pending saves and waits for worker shutdown.
     pub fn stop(&self) {
         let _lifecycle = lock(&self.lifecycle_lock);
         let _ = self.controls.send(ForecastControl::Stop);

@@ -22,42 +22,43 @@ const MINIMUM_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const DAILY_SECONDS: u64 = 24 * 60 * 60;
 const MAX_DAILY_USAGE_DAYS: usize = 14;
 
-/// 저장할 수 없는 사용량 이력 표본의 원인을 나타냅니다.
+/// Represents the cause of being unable to save a usage history sample.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageHistoryError {
-    /// 시스템 프로필이 아니면서 번호가 0인 관리 프로필입니다.
+    /// A non-system profile with a number 0.
     InvalidProfile,
-    /// 사용량 비율이 음수이거나 유한한 값이 아닙니다.
+    /// The usage ratio is negative or not a finite value.
     InvalidUsage,
-    /// 표본 또는 초기화 시각이 UNIX epoch 이전입니다.
+    /// The sample or initialization timestamp is before the UNIX epoch.
     PreEpochTimestamp,
-    /// 관측 시각이 호출자가 제공한 현재 시각보다 미래입니다.
+    /// The observation timestamp is in the future relative to the timestamp provided by the caller.
     FutureObservation,
-    /// 초기화 시각 또는 같은 스트림의 관측 시각 순서가 거꾸로입니다.
+    /// The initialization timestamp or observation timestamp is reversed in the same stream.
     ReversedTimestamps,
 }
 
-/// 이력 표본 기록 요청의 처리 결과를 나타냅니다.
+/// Represents the result of the usage history record request processing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageHistoryRecord {
-    /// 표본을 이력에 추가했습니다.
+    /// Added the sample to the history.
     Added,
-    /// 동일한 표본이 이미 있어 추가하지 않았습니다.
+    /// The same sample already exists and was not added.
     SkippedDuplicate,
-    /// 같은 초기화 구간에서 최소 관측 간격보다 이른 표본을 추가하지 않았습니다.
+    /// Did not add a sample earlier than the minimum observation interval in the same
+    /// initialization interval.
     SkippedMinimumInterval,
-    /// 30일 보존 범위를 벗어난 과거 표본을 추가하지 않았습니다.
+    /// Did not add a sample that has expired beyond the 30-day retention period.
     SkippedExpired,
 }
 
 impl UsageHistoryRecord {
-    /// 표본이 실제 이력에 추가되었는지 반환합니다.
+    /// Returns whether the sample was actually added to the history.
     pub fn is_added(self) -> bool {
         self == Self::Added
     }
 }
 
-/// 하나의 프로필·사용량 창에서 관측한 검증된 사용량 표본입니다.
+/// A sampled usage record observed from a profile and usage window.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UsageSample {
     profile_id: UsageProfileId,
@@ -68,10 +69,11 @@ pub struct UsageSample {
 }
 
 impl UsageSample {
-    /// 안전하게 저장할 수 있는 사용량 표본을 생성합니다.
+    /// Generates a usage sample that can be safely stored.
     ///
-    /// `used_percent`는 유한한 0 이상의 값이어야 합니다. 모든 시각은 UNIX epoch 이후여야 하며,
-    /// `observed_at`은 `now` 이후일 수 없습니다. 초기화 시각이 있으면 관측 시각보다 이르면 안 됩니다.
+    /// The `used_percent` value must be a finite positive value. All visualizations must be after
+    /// the UNIX epoch, and `observed_at` cannot be before `now` . If an initialization time is
+    /// provided, it must not be later than the observed time.
     pub fn new(
         profile_id: UsageProfileId,
         window_kind: WindowKind,
@@ -91,27 +93,27 @@ impl UsageSample {
         Ok(sample)
     }
 
-    /// 표본이 속한 내부 사용량 프로필 식별자를 반환합니다.
+    /// Returns the internal usage profile identifier for the sample.
     pub fn profile_id(&self) -> UsageProfileId {
         self.profile_id
     }
 
-    /// 표본이 속한 기본 또는 보조 사용량 창을 반환합니다.
+    /// Returns the kind of usage window (base or auxiliary) to which the sample belongs.
     pub fn window_kind(&self) -> WindowKind {
         self.window_kind
     }
 
-    /// 서버가 보고한 원본 사용량 비율을 반환합니다.
+    /// Returns the server-reported original usage percentage.
     pub fn used_percent(&self) -> f64 {
         self.used_percent
     }
 
-    /// 서버가 보고한 다음 초기화 시각을 반환합니다.
+    /// Returns the server-reported initial timestamp.
     pub fn resets_at(&self) -> Option<SystemTime> {
         self.resets_at
     }
 
-    /// 표본을 관측한 시각을 반환합니다.
+    /// Returns the timestamp at which the sample was observed.
     pub fn observed_at(&self) -> SystemTime {
         self.observed_at
     }
@@ -143,11 +145,11 @@ impl UsageSample {
     }
 }
 
-/// 하루 동안 관측된 사용률의 증가량을 나타내는 값입니다.
+/// A struct representing a daily usage sample.
 ///
-/// `day`는 UNIX epoch부터 계산한 UTC 날짜 번호이고, `increase_percent`는 해당 날짜의
-/// 최댓값과 최솟값의 차이입니다. 이 값은 UI 그래프의 입력으로만 사용되며 원본 샘플을
-/// 변경하지 않습니다.
+/// The `day` is a UTC date number calculated from the UNIX epoch, and `increase_percent` is the
+/// difference between the maximum and minimum values for that day. This value is used only as input
+/// to the UI graph and does not modify the original sample.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DailyUsage {
     day: u64,
@@ -155,7 +157,7 @@ pub struct DailyUsage {
 }
 
 impl DailyUsage {
-    /// 집계 결과를 내부 UI 전달용으로 생성합니다.
+    /// Creates a `DailyUsage` struct for internal UI delivery.
     pub(crate) const fn from_parts(day: u64, increase_percent: f64) -> Self {
         Self {
             day,
@@ -163,30 +165,30 @@ impl DailyUsage {
         }
     }
 
-    /// 집계된 UTC 날짜 번호를 반환합니다.
+    /// Returns the aggregated UTC date number.
     pub fn day(&self) -> u64 {
         self.day
     }
 
-    /// 해당 날짜의 사용률 증가량을 백분율로 반환합니다.
+    /// Returns the usage rate increase percentage for the given day.
     pub fn increase_percent(&self) -> f64 {
         self.increase_percent
     }
 }
 
-/// 프로필과 사용량 창별로 제한된 표본을 보관하는 메모리 이력입니다.
+/// A memory history that stores limited samples for each profile and usage window.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct UsageHistory {
     samples: Vec<UsageSample>,
 }
 
 impl UsageHistory {
-    /// 전체 표본을 관측 시각 순서대로 반환합니다.
+    /// Returns all samples in the history, ordered by observed time.
     pub fn samples(&self) -> &[UsageSample] {
         &self.samples
     }
 
-    /// 지정한 프로필과 사용량 창에 속하는 표본만 순서대로 반환합니다.
+    /// Returns samples for a specified profile and usage window.
     pub fn samples_for(
         &self,
         profile_id: UsageProfileId,
@@ -197,11 +199,11 @@ impl UsageHistory {
         })
     }
 
-    /// 지정한 프로필과 사용량 창의 최근 14일 일별 증가량을 반환합니다.
+    /// Returns the recent 14-day daily usage increase for a specified profile and usage window.
     ///
-    /// 하루에 여러 샘플이 있으면 최댓값과 최솟값의 차이를 사용하고, 샘플이 하나뿐인
-    /// 날도 0% 증가량으로 포함합니다. 기록이 없는 날짜는 생략하며 반환 순서는 오래된
-    /// 날짜부터 최신 날짜입니다.
+    /// If multiple samples exist for a day, the difference between the maximum and minimum values
+    /// is used; if only one sample exists for a day, the increase percentage is 0%. Days with no
+    /// records are omitted, and the return order is from oldest to newest.
     pub fn daily_usage_for(
         &self,
         profile_id: UsageProfileId,
@@ -232,10 +234,11 @@ impl UsageHistory {
             .collect()
     }
 
-    /// 검증된 표본을 기록하고 중복·최소 간격·보존 범위를 적용합니다.
+    /// Records a verified sample and applies duplicate, minimum interval, and retention limits.
     ///
-    /// `now`는 보존 기간과 미래 시각을 결정합니다. 같은 프로필·창에서 관측 시각이 이전 표본보다
-    /// 과거면 순서가 뒤집힌 것으로 거부합니다.
+    /// `now` determines the retention period and future timestamp. If a sample with the same
+    /// profile and window has an observed time earlier than the current sample, the order is
+    /// reversed.
     pub fn record(
         &mut self,
         sample: UsageSample,
@@ -272,7 +275,8 @@ impl UsageHistory {
         Ok(UsageHistoryRecord::Added)
     }
 
-    /// 지정한 프로필에 속한 표본을 모두 제거하고 제거 개수를 반환합니다.
+    /// Removes all samples belonging to a specified profile and returns the number of samples
+    /// removed.
     pub fn remove_profile(&mut self, profile_id: UsageProfileId) -> usize {
         let before = self.samples.len();
         self.samples
@@ -280,7 +284,7 @@ impl UsageHistory {
         before - self.samples.len()
     }
 
-    /// 모든 표본을 제거합니다.
+    /// Removes all samples.
     pub fn clear(&mut self) {
         self.samples.clear();
     }
@@ -309,7 +313,7 @@ impl UsageHistory {
     }
 }
 
-/// 사용량 이력 JSON 파일을 안전하게 읽고 쓰는 저장소입니다.
+/// A storage component for safely reading and writing UsageHistory JSON files.
 #[derive(Clone, Debug)]
 pub struct UsageHistoryStore {
     root: PathBuf,
@@ -317,14 +321,15 @@ pub struct UsageHistoryStore {
 }
 
 impl UsageHistoryStore {
-    /// 기본 CodexPeek 앱 데이터 경로를 사용하는 저장소를 생성합니다.
+    /// Creates a storage component using the default CodexPeek app data path.
     pub fn new() -> Self {
         Self::for_root(SettingsStore::new().root().to_path_buf())
     }
 
-    /// 테스트 또는 이식 가능한 실행을 위해 지정 경로 아래 저장소를 생성합니다.
+    /// Create a storage directory under the specified path for testing or portability.
     ///
-    /// 생성 시에는 디렉터리나 파일을 만들지 않으며, 저장 파일은 `root/usage-history.json`입니다.
+    /// When creating, it does not create directories or files; the saved file is
+    /// `root/usage-history.json`
     pub fn for_root(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
         Self {
@@ -333,20 +338,22 @@ impl UsageHistoryStore {
         }
     }
 
-    /// 이력 파일을 보관하는 루트 경로를 반환합니다.
+    /// Returns the root path for storing usage history files.
     pub fn root(&self) -> &Path {
         &self.root
     }
 
-    /// 이력 JSON 파일의 전체 경로를 반환합니다.
+    /// Returns the full path to the usage history JSON file.
     pub fn path(&self) -> PathBuf {
         self.root.join(HISTORY_FILE)
     }
 
-    /// 이력을 읽고 손상되었거나 지원하지 않는 파일은 격리한 뒤 빈 이력을 반환합니다.
+    /// Loads usage history, isolating damaged or unsupported files and returns an empty history if
+    /// loading fails.
     ///
-    /// 파일이 없으면 파일 시스템을 변경하지 않고 빈 이력을 반환합니다. 읽기·격리 I/O 실패는 호출자에게
-    /// 전달합니다. `now`는 파일 표본의 미래 시각 검사와 보존 범위에 사용됩니다.
+    /// If the file does not exist, it does not modify the file system and returns an empty history.
+    /// Failure in read or isolated I/O is propagated to the caller. `now` is used for validating
+    /// and preserving the future timestamp of the file sample.
     pub fn load(&self, now: SystemTime) -> io::Result<UsageHistory> {
         let _gate = self.gate.lock().unwrap_or_else(|error| error.into_inner());
         let path = self.path();
@@ -370,10 +377,11 @@ impl UsageHistoryStore {
         Ok(history)
     }
 
-    /// 이력을 원자적으로 저장합니다.
+    /// Atomically saves the usage history.
     ///
-    /// 저장 전 `now` 기준으로 만료 표본과 스트림별 초과 표본을 제거합니다. 파일 I/O 실패는 호출자에게
-    /// 반환되며 기존 대상 파일은 원자 교체가 성공할 때까지 유지됩니다.
+    /// Before saving, removes expired samples and stream-specific overage samples based on `now` .
+    /// File I/O failures are propagated to the caller, and the existing target file is maintained
+    /// until the atomic replacement succeeds.
     pub fn save(&self, history: &UsageHistory, now: SystemTime) -> io::Result<()> {
         let _gate = self.gate.lock().unwrap_or_else(|error| error.into_inner());
         let mut bounded = history.clone();

@@ -1,20 +1,20 @@
-//! 작업표시줄 위젯의 DPI 독립 레이아웃 계산입니다.
+//! Calculates the DPI-independent layout of the taskbar widget.
 
-/// 정수 픽셀 사각형입니다.
+/// An integer pixel rectangle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Rect {
-    /// 왼쪽 좌표입니다.
+    /// The left coordinate.
     pub left: i32,
-    /// 위쪽 좌표입니다.
+    /// The top coordinate.
     pub top: i32,
-    /// 오른쪽 좌표입니다.
+    /// The right coordinate.
     pub right: i32,
-    /// 아래쪽 좌표입니다.
+    /// The bottom coordinate.
     pub bottom: i32,
 }
 
 impl Rect {
-    /// 네 모서리 좌표로 사각형을 만듭니다.
+    /// Creates a rectangle using its corner coordinates.
     pub const fn new(left: i32, top: i32, right: i32, bottom: i32) -> Self {
         Self {
             left,
@@ -24,17 +24,17 @@ impl Rect {
         }
     }
 
-    /// 사각형 너비를 반환합니다.
+    /// Returns the width of the rectangle.
     pub const fn width(self) -> i32 {
         self.right - self.left
     }
 
-    /// 사각형 높이를 반환합니다.
+    /// Returns the height of the rectangle.
     pub const fn height(self) -> i32 {
         self.bottom - self.top
     }
 
-    /// 다른 사각형 안에 완전히 포함되는지 반환합니다.
+    /// Returns whether the rectangle is completely contained within another rectangle.
     pub const fn is_inside(self, other: Self) -> bool {
         self.left >= other.left
             && self.top >= other.top
@@ -42,7 +42,7 @@ impl Rect {
             && self.bottom <= other.bottom
     }
 
-    /// 다른 사각형과 면적이 겹치는지 반환합니다.
+    /// Returns whether the rectangle intersects with another rectangle.
     pub const fn intersects(self, other: Self) -> bool {
         self.left < other.right
             && self.right > other.left
@@ -51,7 +51,8 @@ impl Rect {
     }
 }
 
-/// 96-DPI 논리 좌표를 지정한 DPI의 물리 좌표로 반올림합니다.
+/// Rounds a logical coordinate specified with DPI to a physical coordinate of the given DPI
+/// (96-DPI).
 pub fn logical_to_physical(value: i32, dpi: u32) -> i32 {
     scale_round(value, dpi.max(1), 96)
 }

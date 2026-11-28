@@ -1,4 +1,4 @@
-//! 런타임 서비스와 Windows UI를 조합하는 애플리케이션 계층입니다.
+//! Application layer that combines runtime services with the Windows UI.
 
 use std::{
     collections::HashSet,
@@ -40,7 +40,7 @@ use crate::{
     UsageHistoryStore, UsageProfileId, UsageProfileRoot, UsageWindow, WindowKind,
 };
 
-/// 명령줄 모드에 따라 진단 또는 네이티브 애플리케이션을 실행합니다.
+/// Executes command-line mode diagnostics or native applications.
 pub fn run(arguments: impl IntoIterator<Item = OsString>) -> io::Result<()> {
     let mut arguments = arguments.into_iter().collect::<Vec<_>>();
     if run_update_helper_mode(arguments.clone())
@@ -97,29 +97,31 @@ fn relaunch_args_for_mode(mode: LaunchMode) -> Vec<OsString> {
     }
 }
 
-/// 프로필 설정의 내구성 이벤트와 계정 워커 이벤트 사이의 순서를 조정하는 명령입니다.
+/// A command to adjust the ordering between persistence events and account worker events for
+/// profile settings.
 ///
-/// 명령에는 검증된 숫자 식별자와 실행 컨텍스트만 포함됩니다. 프로필 이름은 설정 저장 명령에만
-/// 일시적으로 전달되며 진단이나 계정 상태에는 보관되지 않습니다.
+/// The command includes only a validated numeric identifier and the execution context. The profile
+/// name is temporarily passed only in the settings save command and is not stored for diagnostics
+/// or account status.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfileRuntimeCommand {
-    /// 순서 보장 설정 워커에 제출할 변경입니다.
+    /// The change to submit to the ordered sequence settings worker.
     Settings(ProfileSettingsMutation),
-    /// 내구성 있게 추가된 프로필 컨텍스트를 폴링 워커에 등록합니다.
+    /// Registers the persistently added profile context with the polling worker.
     AddPollContext(ProfileExecutionContext),
-    /// 폴링 워커의 표시 대상을 변경합니다.
+    /// Changes the target of the polling worker's display.
     SelectPoll(UsageProfileId),
-    /// 현재 선택 프로필을 지정한 정책으로 갱신합니다.
+    /// Refreshes the selected profile to the policy specified for it.
     RefreshSelected(PollTrigger),
-    /// 지정한 프로필 로그인을 폴링 워커에 제출합니다.
+    /// Submits the login for the specified profile to the polling worker.
     Login(UsageProfileId),
-    /// 지정한 프로필 로그아웃을 폴링 워커에 제출합니다.
+    /// Submits the logout for the specified profile to the polling worker.
     Logout(UsageProfileId),
-    /// 삭제 전에 지정한 프로필의 진행 중 작업을 정지합니다.
+    /// Stops the ongoing work for the profile before deletion.
     Quiesce(UsageProfileId),
-    /// 삭제 저장 실패 뒤 기존 프로필 폴링 상태를 다시 활성화합니다.
+    /// Reactivates the existing profile polling state after a failed persistence delete.
     Resume(UsageProfileId),
-    /// 내구성 삭제가 끝난 프로필 상태를 폴링 워커에서 제거합니다.
+    /// Removes the profile state from the polling worker after persistence delete is complete.
     Remove(UsageProfileId),
 }
 
@@ -139,11 +141,13 @@ enum PendingProfileOperation {
     },
 }
 
-/// 프로필 UI 요청과 두 직렬 워커의 완료 이벤트를 순수 상태 전이로 조정합니다.
+/// Adjusts the pure state transition between profile runtime requests and the completion events of
+/// the two serial workers.
 ///
-/// 입력은 검증된 `Settings`, 앱 전용 `UsageProfileRoot`, 형식화된 완료 이벤트입니다. 반환 명령은
-/// 호출자가 비동기 worker에 제출해야 하며 이 타입 자체는 파일·네트워크·Codex 인증 I/O를 하지
-/// 않습니다. 설정 성공 이벤트 전에는 렌더링 대상 설정을 바꾸지 않습니다.
+/// Input is validated `Settings` , an app-specific `UsageProfileRoot` , and formatted completion
+/// events. The return command must be submitted to the asynchronous worker, and this type itself
+/// does not perform file, network, or Codex authentication I/O. The rendering target settings are
+/// not modified before a successful settings event.
 pub struct ProfileRuntimeState {
     settings: Settings,
     root: UsageProfileRoot,
@@ -152,10 +156,11 @@ pub struct ProfileRuntimeState {
 }
 
 impl ProfileRuntimeState {
-    /// 저장된 설정과 앱 전용 프로필 루트에서 런타임 조정 상태를 생성합니다.
+    /// Generates the runtime adjustment state from the persisted settings and the app-specific
+    /// profile root.
     ///
-    /// 디스크나 인증 파일을 읽지 않으며, 선택 상태는 전달된 설정이 내구성 있게 저장된 값이라고
-    /// 가정합니다.
+    /// Does not read from disk or authentication files, and assumes that the selected state is the
+    /// value persistently stored in the passed settings.
     pub fn new(settings: Settings, root: UsageProfileRoot) -> Self {
         Self {
             settings,
@@ -165,25 +170,27 @@ impl ProfileRuntimeState {
         }
     }
 
-    /// 마지막으로 내구성 성공 이벤트가 반영된 설정을 반환합니다.
+    /// Returns the settings reflecting the most durable successful event.
     pub fn settings(&self) -> &Settings {
         &self.settings
     }
 
-    /// 프로필 변경 또는 계정 작업의 완료를 기다리는지 반환합니다.
+    /// Returns whether a profile change or account operation is pending.
     pub fn mutation_pending(&self) -> bool {
         self.pending.is_some()
     }
 
-    /// 지정한 프로필에서 최근 로그인 취소 또는 인증 실패가 있었는지 반환합니다.
+    /// Returns whether a recent login cancellation or authentication failure occurred in the
+    /// specified profile.
     pub fn login_required(&self, id: UsageProfileId) -> bool {
         self.login_required.contains(&id)
     }
 
-    /// 새 프로필 이름을 검증하고 설정 worker의 add 명령만 생성합니다.
+    /// Validates the new profile name and generates an add command for the settings worker.
     ///
-    /// 프로필 컨텍스트는 `Added` 성공 이벤트 이후에만 생성되며, 브라우저 로그인은 예약하지
-    /// 않습니다. 확인된 로그인까지 요청하려면 `request_add_with_login_confirmation`을 사용합니다.
+    /// The profile context is created only after a successful `Added` event, and browser logins are
+    /// not scheduled. To request adding with login confirmation, use
+    /// `request_add_with_login_confirmation` .
     pub fn request_add(
         &mut self,
         label: String,
@@ -191,10 +198,12 @@ impl ProfileRuntimeState {
         self.request_add_with_login_confirmation(label, false)
     }
 
-    /// 새 프로필을 추가하고 명시적으로 확인된 경우에만 저장 성공 뒤 로그인을 예약합니다.
+    /// Adds the new profile and saves it only if explicitly confirmed, and then reserves a login if
+    /// necessary.
     ///
-    /// `login_confirmed`가 거짓이어도 프로필 추가는 계속되며 로그인 필요 상태로 남습니다. 참인 경우
-    /// 에도 설정 저장 성공 전에는 실행 컨텍스트나 로그인 명령을 만들지 않습니다.
+    /// Even if `login_confirmed` is false, profile addition continues, and the login required state
+    /// remains. When it is true, no execution context or login command is created before the
+    /// settings save succeeds.
     pub fn request_add_with_login_confirmation(
         &mut self,
         label: String,
@@ -213,10 +222,12 @@ impl ProfileRuntimeState {
         )])
     }
 
-    /// 시스템 또는 관리 프로필 이름 변경을 검증해 설정 worker 명령을 생성합니다.
+    /// Validates the system or administrator profile name and generates a rename command for the
+    /// settings worker.
     ///
-    /// 검증된 이름만 내구성 설정 worker에 전달하며 성공 이벤트 전에는 로컬 표시 이름, 선택 ID,
-    /// 실행 컨텍스트 또는 CLI·IDE 계정 상태를 변경하지 않습니다.
+    /// Passes only the validated name to the durable settings worker; before the success event, it
+    /// does not modify the local display name, selection ID, execution context, or CLI/IDE account
+    /// status.
     pub fn request_rename(
         &mut self,
         id: UsageProfileId,
@@ -251,9 +262,9 @@ impl ProfileRuntimeState {
         )])
     }
 
-    /// 표시 대상 변경을 검증해 내구성 설정 명령을 생성합니다.
+    /// Generates a select command based on the validated changes.
     ///
-    /// 성공 이벤트 전에는 현재 렌더링 선택을 유지합니다.
+    /// Maintains the current rendering selection before the success event.
     pub fn request_select(
         &mut self,
         id: UsageProfileId,
@@ -271,9 +282,10 @@ impl ProfileRuntimeState {
         )])
     }
 
-    /// 삭제 대상을 검증하고 먼저 폴링 정지 명령만 생성합니다.
+    /// Validates the deletion target and first generates a polling stop command.
     ///
-    /// 설정 삭제 명령은 같은 식별자의 `ProfileQuiesced` 이벤트 이후에 생성됩니다.
+    /// The delete configuration command is created after the `ProfileQuiesced` event for the same
+    /// identifier.
     pub fn request_delete(
         &mut self,
         id: UsageProfileId,
@@ -285,10 +297,12 @@ impl ProfileRuntimeState {
         Ok(vec![ProfileRuntimeCommand::Quiesce(id)])
     }
 
-    /// 확인되지 않은 기존 프로필 로그인 요청을 검증하되 작업은 생성하지 않습니다.
+    /// Validates an existing profile login request that has not been confirmed, but does not
+    /// generate any operations.
     ///
-    /// 브라우저 계정 확인을 완료한 UI 경계는 `request_login_with_confirmation`에 `true`를 전달해야
-    /// 합니다. 이 호환 메서드는 확인 우회를 막기 위해 항상 로그인 명령 없이 반환합니다.
+    /// Once the UI has confirmed the browser account, it must pass `true` to
+    /// `request_login_with_confirmation` . This compatibility method always returns without running
+    /// a sign-in command to prevent bypassing confirmation.
     pub fn request_login(
         &mut self,
         id: UsageProfileId,
@@ -296,10 +310,12 @@ impl ProfileRuntimeState {
         self.request_login_with_confirmation(id, false)
     }
 
-    /// 존재하는 프로필의 확인된 로그인을 직렬 계정 worker에 제출하도록 명령을 생성합니다.
+    /// Generates a command to submit the verified login of an existing profile to the serial
+    /// account worker.
     ///
-    /// `confirmed`가 거짓이면 프로필 ID만 검증하고 상태나 명령을 바꾸지 않습니다. 참일 때만 로그인
-    /// 완료를 기다리는 상태로 전이하고 `Login` 명령 하나를 반환합니다.
+    /// If `confirmed` is false, only the profile ID is validated, and the state or command is not
+    /// modified. Only when it is true does the state transition to waiting for login completion and
+    /// returns one `Login` command.
     pub fn request_login_with_confirmation(
         &mut self,
         id: UsageProfileId,
@@ -314,7 +330,8 @@ impl ProfileRuntimeState {
         Ok(vec![ProfileRuntimeCommand::Login(id)])
     }
 
-    /// 존재하는 프로필의 로그아웃을 직렬 계정 worker에 제출하도록 명령을 생성합니다.
+    /// Generates a command to submit the logout of an existing profile to the serial account
+    /// worker.
     pub fn request_logout(
         &mut self,
         id: UsageProfileId,
@@ -325,10 +342,12 @@ impl ProfileRuntimeState {
         Ok(vec![ProfileRuntimeCommand::Logout(id)])
     }
 
-    /// 설정 서비스가 발급한 요청 ID를 현재 대기 중인 같은 종류의 설정 작업에 연결합니다.
+    /// The settings service associates the request ID issued by the settings service with the
+    /// currently pending setting operation.
     ///
-    /// `operation`이 현재 작업과 다르거나 이미 요청 ID가 연결됐으면 상태를 바꾸지 않고 `false`를
-    /// 반환합니다. 성공 이벤트와 실패 이벤트는 이 ID가 일치할 때만 상태를 전이할 수 있습니다.
+    /// If the `operation` is different from the current task or the request ID is already
+    /// connected, the state is not changed and `false` is returned. State transitions are only
+    /// possible when the ID matches a success or failure event.
     pub fn bind_settings_request(
         &mut self,
         request_id: ProfileSettingsRequestId,
@@ -354,10 +373,11 @@ impl ProfileRuntimeState {
         }
     }
 
-    /// 설정 worker의 완료 이벤트를 반영하고 다음 폴링 명령을 반환합니다.
+    /// Reflects the settings worker's completion event and returns the next polling command.
     ///
-    /// 실패 이벤트는 기존 설정과 선택을 유지합니다. 성공한 로그인 뒤의 `Selected` 이벤트를
-    /// 포함해 선택 성공은 폴링 선택과 강제 인증 갱신을 순서대로 생성합니다.
+    /// Failure events maintain the existing settings and selection. Selection success, including
+    /// the `Selected` event after a successful login, generates polling selection and forced
+    /// authentication refresh in order.
     pub fn apply_settings_event(
         &mut self,
         event: CorrelatedProfileSettingsEvent,
@@ -453,10 +473,11 @@ impl ProfileRuntimeState {
         }
     }
 
-    /// 폴링·계정 worker 완료 이벤트를 반영하고 다음 설정 명령을 반환합니다.
+    /// Returns the next setting command, reflecting the poll and account worker completion events.
     ///
-    /// 로그인 취소와 오류는 해당 프로필만 로그인 필요 상태로 남깁니다. 삭제는 동일 프로필의
-    /// quiesce 완료가 확인된 경우에만 설정 worker로 진행됩니다.
+    /// Login cancellations and errors leave the corresponding profile in a login required state.
+    /// Deletion only proceeds to the settings worker when the quiesce completion for the same
+    /// profile is confirmed.
     pub fn apply_poll_event(&mut self, event: ProfilePollEvent) -> Vec<ProfileRuntimeCommand> {
         match event {
             ProfilePollEvent::ProfileQuiesced(id)
@@ -977,7 +998,7 @@ impl UiBackend for AppRuntime {
             .settings_snapshot()
             .last_update_check_unix
             .and_then(|seconds| UNIX_EPOCH.checked_add(Duration::from_secs(seconds)));
-        // 시계가 뒤로 조정되었으면 새 기준으로 한 번 확인해 무기한 대기를 막습니다.
+        // When the clock is reversed, a new check is performed to prevent indefinite waiting.
         if last_check.is_some_and(|last| {
             now.duration_since(last)
                 .is_ok_and(|elapsed| elapsed < interval)
@@ -1359,9 +1380,10 @@ fn ui_settings(
     }
 }
 
-/// 프로필 행의 안전한 사용량 요약과 진행 표시 값을 함께 전달합니다.
+/// This field transmits a safe summary of the profile row's usage and progress indicator values.
 ///
-/// 이 값은 폴링 스냅샷의 표시 필드와 메모리 전용 이메일을 보관하며 파일·로그에 쓰지 않습니다.
+/// This value does not write to files or logs and uses the display fields of the polling snapshot
+/// and stores memory-only emails.
 struct ProfileUsagePresentation {
     account_email: Option<crate::AccountEmail>,
     summary: String,
@@ -1371,10 +1393,11 @@ struct ProfileUsagePresentation {
     usage_status: Option<ProfileUsageStatus>,
 }
 
-/// 사용량 창을 프로필 행의 타입 지정 진행 표시 값으로 변환합니다.
+/// This function converts the usage window's profile row type-specific progress indicator value.
 ///
-/// 창이 없으면 진행 값을 만들지 않으며, 유효한 창의 막대 비율은 반올림해 그리기 값으로 사용하고
-/// 원본 사용률은 상태 색상 분류에 사용합니다.
+/// If the window is absent, no progress value is created, and the bar ratio of the valid window is
+/// used as the drawing value, while the original usage rate is used for status color
+/// classification.
 fn profile_usage_presentation_for_window(window: Option<&UsageWindow>) -> ProfileUsagePresentation {
     let Some(window) = window else {
         return ProfileUsagePresentation {
@@ -1397,10 +1420,12 @@ fn profile_usage_presentation_for_window(window: Option<&UsageWindow>) -> Profil
     }
 }
 
-/// 한 프로필의 폴링 스냅샷을 안전한 요약과 타입 지정 진행 표시 값으로 변환합니다.
+/// This function converts a polling snapshot of a profile into a safe summary and type-specific
+/// progress indicator value.
 ///
-/// 로그인 필요 상태는 보존된 사용량이 있어도 진행 값을 숨깁니다. 일시 오류가 마지막 정상 사용량을
-/// 보존한 경우에는 기존 요약 규칙과 함께 그 진행 값을 그대로 반환합니다.
+/// If the login-required state is maintained, the preserved usage is hidden, even if the progress
+/// value is hidden. If the last normal usage was preserved in an error, the existing summary rule
+/// and the progress value are returned without change.
 fn profile_usage_presentation_for_snapshot(
     snapshot: Option<&PollSnapshot>,
     login_required: bool,
@@ -1442,9 +1467,11 @@ fn profile_usage_presentation_for_snapshot(
     presentation
 }
 
-/// 리셋권 정보를 프로필 관리 행의 안전한 한 줄 요약으로 변환합니다.
+/// This function converts reset credit information into a safe one-line summary for the profile
+/// management row.
 ///
-/// 서버가 리셋권 정보를 제공하지 않으면 사용 가능 여부를 추정하지 않고 정보 없음 상태를 표시합니다.
+/// If the server does not provide reset credit information, it does not estimate availability and
+/// displays an ‘information unavailable’ status.
 fn profile_reset_credits_summary(credits: Option<&ResetCredits>, language: Language) -> String {
     let label = localized_text(LocalizationKey::UsageProfileResetCredits, language);
     let Some(credits) = credits else {
@@ -1467,9 +1494,11 @@ fn profile_reset_credits_summary(credits: Option<&ResetCredits>, language: Langu
     }
 }
 
-/// 단기·주간 사용량 창을 프로필 관리 행의 안전한 한 줄 요약으로 변환합니다.
+/// This function converts short-term and weekly usage windows into a safe one-line summary for the
+/// profile management row.
 ///
-/// 각 창은 서버가 제공한 사용률과 초기화 시각만 사용하며, 누락된 창은 표시하지 않습니다.
+/// Each window uses the usage rate provided by the server and the initial visual time, and any
+/// missing windows are not displayed.
 fn profile_usage_details(usage: &crate::CodexUsage, language: Language) -> String {
     [usage.primary.as_ref(), usage.secondary.as_ref()]
         .into_iter()
@@ -1574,10 +1603,11 @@ fn selected_usage_profile_label(settings: &Settings, language: Language) -> Stri
     }
 }
 
-/// 시스템 프로필의 사용자 지정 이름 또는 현재 언어의 기본 표시 이름을 반환합니다.
+/// This function returns the system profile’s custom name or the default display name in the
+/// current language.
 ///
-/// `settings`의 선택 상태나 프로필 실행 문맥은 변경하지 않으며, 사용자 지정 이름이 없을 때만
-/// 지역화된 기본 이름을 사용합니다.
+/// This function does not modify the `settings` ’s selection state or profile execution context,
+/// and only uses the localized default name when a custom name is not present.
 fn system_profile_display_label(settings: &Settings, language: Language) -> String {
     settings
         .usage_profiles
@@ -1671,11 +1701,12 @@ fn row_view_with_reset_time_and_forecast(
     }
 }
 
-/// 순수 예측 결과를 UI가 그대로 렌더링할 수 있는 지역화 상태로 변환합니다.
+/// This function converts the pure prediction result into a localized state that can be rendered
+/// directly by the UI.
 ///
-/// `enabled`가 거짓이면 저장된 결과와 무관하게 숨김 상태를 반환합니다. 시간은 호출자가
-/// 주입한 `now`와 계산된 소진 시각의 차이만 사용하며, 소수 단위는 사용자에게 노출하지
-/// 않습니다.
+/// If `enabled` is false, it returns a hidden state regardless of the stored result. The time is
+/// only used for the difference between the caller’s `now` and the calculated depletion time, and
+/// the decimal unit is not exposed to the user.
 fn forecast_view(
     result: Option<ForecastResult>,
     enabled: bool,
@@ -1907,10 +1938,11 @@ fn format_percent(value: f64) -> String {
     format!("{:.0}", value.clamp(0.0, 100.0))
 }
 
-/// 사용자에게 의미 있는 정밀도로 남은 기간을 반올림합니다.
+/// This function rounds the remaining period to a meaningful precision for the user.
 ///
-/// 7일 이상은 숫자 대신 장기 예측 상태를 반환합니다. 그 외 단위는 가장 가까운 정수로
-/// 반올림하고 0보다 큰 기간이 0으로 보이지 않도록 최소 1을 적용합니다.
+/// For durations greater than 7 days, a long-term prediction state is returned instead of a number.
+/// For other units, the value is rounded to the nearest integer, and at least 1 is applied to
+/// ensure that a period greater than 0 is not displayed as 0.
 fn forecast_duration_text(duration: Duration, language: Language) -> Option<String> {
     let seconds = duration.as_secs();
     if seconds >= 7 * 24 * 60 * 60 {
@@ -1939,7 +1971,7 @@ fn forecast_duration_text(duration: Duration, language: Language) -> Option<Stri
         )
     };
     if language == Language::Russian {
-        // 러시아어에서 «через»와 «за» 뒤의 분 단위는 대격을 사용합니다.
+        // In Russian, the minutes following ‘через’ and ‘за’ are used for decimalization.
         return Some(match unit {
             DurationUnit::Minute => {
                 let noun = russian_plural(value, ["минуту", "минуты", "минут"]);
@@ -1994,10 +2026,11 @@ struct TaskbarCopy {
     tooltip: String,
 }
 
-/// 리셋권 정보를 현지화된 표시 문구로 변환합니다.
+/// This function converts reset credit information into localized display strings.
 ///
-/// 만료 시각은 Windows 현지 시간대로 변환하여 표시하며, 변환에 실패하면 개수만 표시합니다.
-/// 개수가 0이거나 정보가 없으면 `None`을 반환합니다.
+/// The expiration time is converted to the Windows local time for display, and if the conversion
+/// fails, only the count is displayed. If the count is 0 or information is not available, `None` is
+/// returned.
 fn reset_credits_text(credits: Option<&ResetCredits>, language: Language) -> Option<String> {
     let credits = credits?;
     let expiry_text = credits
@@ -3323,7 +3356,8 @@ mod tests {
             UpdatePresentationStatus::Available
         );
         assert!(runtime.take_update_notice().is_none());
-        // 시계가 되돌아가도 다음 릴리스는 한 번 확인하며 매 틱마다 요청하지 않습니다.
+        // Even if the clock moves backward, the next release is checked once instead of on every
+        // tick.
         runtime.poll_background_tasks(now - Duration::from_secs(1));
         wait_for_update_worker(&runtime);
         assert!(

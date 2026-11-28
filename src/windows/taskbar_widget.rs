@@ -1,4 +1,4 @@
-//! 작업 표시줄 전용 사용량 창 표현과 DPI 레이아웃입니다.
+//! Represents the usage area representation and DPI layout for the taskbar widget.
 
 use super::{
     widget::logical_to_physical, ConsumptionPaceState, UsageRowView, WidgetDataState,
@@ -6,25 +6,29 @@ use super::{
 };
 use crate::windows::widget::Rect;
 
-/// 작업 표시줄에 여유 공간이 있을 때 사용하는 위젯의 기본 논리 너비입니다.
+/// Defines the logical width of the widget when there is free space on the taskbar. The constant is
+/// 208.
 pub const TASKBAR_WIDTH_LOGICAL: i32 = 208;
 
-/// 작업 표시줄 아이콘과 겹치지 않으면서 내용을 유지할 수 있는 최소 논리 너비입니다.
+/// Specifies the minimum logical width required to maintain content while ensuring the taskbar icon
+/// does not overlap.
 pub const TASKBAR_MIN_WIDTH_LOGICAL: i32 = 88;
 
-/// 연결 상태에 따라 프로필 헤더와 기존 축약 본문을 분리한 위젯 표면 레이아웃입니다.
+/// Describes the widget surface layout, separating the profile header and existing abbreviated text
+/// based on the connection status of the widget to the taskbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WidgetSurfaceLayout {
-    /// 분리된 플로팅 위젯에서 선택 프로필 이름을 표시할 영역입니다.
+    /// Indicates the area to display the selected profile name when the floating widget is
+    /// separated.
     pub profile_header: Option<Rect>,
-    /// 기존 축약 사용량 본문이 차지하는 영역입니다.
+    /// Represents the area occupied by the existing abbreviated usage text.
     pub content: Rect,
 }
 
-/// 위젯의 작업표시줄 연결 상태에 맞는 표면 레이아웃을 계산합니다.
+/// Calculates the appropriate surface layout for the widget's taskbar connection status.
 ///
-/// `attached_to_taskbar`가 참이면 기존 본문 영역을 한 픽셀도 변경하지 않습니다. 거짓이면
-/// 상단에 선택 프로필 헤더를 예약하며, 입력과 반환 좌표는 물리 픽셀입니다.
+/// If `attached_to_taskbar` is true, does not modify the existing text area by even one pixel.
+/// Otherwise, reserves space for the selection profile header and coordinates are physical pixels.
 pub fn widget_surface_layout(
     width: i32,
     height: i32,
@@ -54,38 +58,41 @@ pub fn widget_surface_layout(
     }
 }
 
-/// 표면 레이아웃이 프로필 헤더를 제공할 때 표시할 선택 프로필 이름을 반환합니다.
+/// Returns the selected profile name to display when the profile header is provided, given a
+/// `WidgetViewModel` and a `WidgetSurfaceLayout` .
 ///
-/// 작업표시줄에 연결된 축약 본문이나 빈 라벨에는 `None`을 반환합니다. 반환 문자열은
-/// `WidgetViewModel`이 소유하며 경로나 계정 식별 정보를 새로 만들지 않습니다.
+/// Returns `None` when the widget is connected to the taskbar or has an empty label. The returned
+/// string is owned by the `WidgetViewModel` and does not create new paths or account identifiers.
 pub fn profile_header_text(view: &WidgetViewModel, layout: WidgetSurfaceLayout) -> Option<&str> {
     layout
         .profile_header
         .and((!view.usage_profile_label.is_empty()).then_some(view.usage_profile_label.as_str()))
 }
 
-/// hover 밝기를 약 150ms 동안 현재 값에서 목표 값으로 이동시킵니다.
+/// Moves the hover brightness approximately 150ms from the current value to the target value.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HoverTransition {
     value: u8,
     target: u8,
 }
 
-/// 저장된 UTF-16 툴팁과 새 문자열이 달라 네이티브 갱신이 필요한지 판단합니다.
+/// Determines if native refresh is needed based on whether the stored UTF-16 tooltip and the new
+/// string differ.
 ///
-/// 동일한 문자열에는 `false`를 반환해, 표시 중인 Windows 툴팁에 불필요한 갱신 메시지를
-/// 보내지 않도록 합니다. 입력 버퍼의 소유권이나 문자열 종료 방식은 변경하지 않습니다.
+/// Returns `false` for identical strings to avoid unnecessary refresh messages being sent to the
+/// Windows tooltip when it is already being displayed. Does not modify the ownership of the input
+/// buffer or the string termination style.
 pub(crate) fn tooltip_text_needs_update(previous: &[u16], next: &[u16]) -> bool {
     previous != next
 }
 
 impl HoverTransition {
-    /// 마우스 진입 여부에 맞춰 새 목표를 설정하며 현재 값은 유지합니다.
+    /// Sets the new target based on whether the mouse is hovering and maintains the current value.
     pub fn set_hovered(&mut self, hovered: bool) {
         self.target = if hovered { u8::MAX } else { 0 };
     }
 
-    /// 한 프레임 진행하고 추가 프레임이 필요한지 반환합니다.
+    /// Advances the widget by one frame and returns whether additional frames are needed.
     pub fn tick(&mut self) -> bool {
         if self.value == self.target {
             return false;
@@ -98,29 +105,29 @@ impl HoverTransition {
         self.value != self.target
     }
 
-    /// 현재 hover 밝기 값을 반환합니다.
+    /// Returns the current hover brightness value.
     pub const fn value(self) -> u8 {
         self.value
     }
 }
 
-/// 작업 표시줄에서 사용하는 위험 표현입니다.
+/// Represents the risk expression used in the taskbar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskbarRisk {
-    /// 사용량이 70% 미만입니다.
+    /// Indicates that usage is less than 70%.
     Healthy,
-    /// 사용량이 70% 이상 90% 미만입니다.
+    /// Indicates that usage is between 70% and 90% (exclusive).
     Warning,
-    /// 사용량이 90% 이상입니다.
+    /// Indicates that usage is greater than or equal to 90%.
     Critical,
-    /// 첫 사용량을 불러오는 중입니다.
+    /// Indicates that the initial usage is being loaded.
     Loading,
-    /// 최근 조회가 실패했습니다.
+    /// Indicates that the recent query failed.
     Error,
 }
 
 impl TaskbarRisk {
-    /// 사용한 비율을 작업 표시줄 전용 위험 단계로 변환합니다.
+    /// Converts the usage percentage into the taskbar-specific risk stage.
     pub fn from_percent(percent: f64) -> Self {
         if percent >= 90.0 {
             Self::Critical
@@ -132,34 +139,38 @@ impl TaskbarRisk {
     }
 }
 
-/// 작업 표시줄 좌측 상단 상태점이 표현하는 소비 속도 또는 조회 상태입니다.
+/// Represents the consumption rate or query state expressed by the taskbar's upper-left status
+/// point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskbarIndicator {
-    /// 초기화까지 여유 있는 소비 속도입니다.
+    /// Allows for comfortable consumption speed during initialization.
     Comfortable,
-    /// 초기화까지 보통인 소비 속도입니다.
+    /// Allows for normal consumption speed during initialization.
     Normal,
-    /// 초기화 전 소진 위험이 있는 빠른 소비 속도입니다.
+    /// Presents a fast consumption speed with potential issues during initialization.
     Fast,
-    /// 측정 중이거나 판단할 수 없는 중립 상태입니다.
+    /// Represents a neutral state that cannot be measured or evaluated.
     Neutral,
-    /// 최근 조회가 실패한 오류 상태입니다.
+    /// Indicates an error state due to a failed recent query.
     Error,
 }
 
-/// 상태점과 진행 막대가 서로 다른 의미를 유지하도록 분리한 시각 상태입니다.
+/// Provides a visual state that separates the status dot and progress bar to maintain distinct
+/// meanings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TaskbarVisualState {
-    /// 좌측 상단 상태점 또는 오류 표시에 사용할 상태입니다.
+    /// Represents the status dot or error indication.
     pub indicator: TaskbarIndicator,
-    /// 현재 사용률 진행 막대에 사용할 위험 단계입니다.
+    /// Represents the risk stage for the current usage progress bar.
     pub progress_risk: TaskbarRisk,
 }
 
-/// 위젯 표시 모델을 상태점과 현재 사용률 진행 막대의 시각 상태로 변환합니다.
+/// Transforms the widget's view model into a visual state consisting of the status dot and current
+/// usage progress bar.
 ///
-/// 조회 오류와 로딩은 상태점보다 우선하며, 진행 막대는 조회 상태와 무관하게 보조 사용량 창을
-/// 우선한 현재 사용률을 사용합니다. 표시 가능한 행이 없으면 로딩 색을 반환합니다.
+/// Prioritizes query errors and loading over the status dot, and the progress bar uses the primary
+/// usage window with an irrelevant query state. If no rows are available to display, it returns a
+/// loading color.
 pub fn taskbar_visual_state(view: &WidgetViewModel) -> TaskbarVisualState {
     let progress_risk = select_weekly_row(view.primary.as_ref(), view.secondary.as_ref())
         .map(|row| TaskbarRisk::from_percent(row.used_percent))
@@ -183,7 +194,8 @@ pub fn taskbar_visual_state(view: &WidgetViewModel) -> TaskbarVisualState {
     }
 }
 
-/// 보조 사용량 창을 주간 값으로 우선 선택하고 없으면 유일한 기본 창을 반환합니다.
+/// Selects the weekly row as the primary value, and if no weekly row is available, it returns the
+/// unique default window.
 pub fn select_weekly_row<'a>(
     primary: Option<&'a UsageRowView>,
     secondary: Option<&'a UsageRowView>,
@@ -191,10 +203,11 @@ pub fn select_weekly_row<'a>(
     secondary.or(primary)
 }
 
-/// 작업 표시줄 본문에 표시할 두 사용량 창을 5시간 우선 순서로 반환합니다.
+/// Returns two usage windows in 5-hour priority order to display in the taskbar content.
 ///
-/// `primary`가 있으면 첫 번째 행에, `secondary`가 있으면 두 번째 행에 배치합니다. 기본 창이
-/// 없는 계정은 보조 창을 첫 번째 행으로 올려 빈 행을 만들지 않습니다.
+/// Places the `primary` window in the first row if it exists, and the `secondary` window in the
+/// second row. For accounts without a default window, it elevates the secondary window to the first
+/// row to avoid empty rows.
 pub fn taskbar_rows<'a>(
     primary: Option<&'a UsageRowView>,
     secondary: Option<&'a UsageRowView>,
@@ -205,54 +218,58 @@ pub fn taskbar_rows<'a>(
     }
 }
 
-/// 진행 막대 너비와 표시 비율을 사용해 실제 채움 너비를 계산합니다.
+/// Calculates the actual filled width using the progress bar width and display percentage.
 ///
-/// 표시 비율은 0~100%로 제한되며, 잘못된 음수나 초과 값이 레이아웃 밖으로 그려지지 않게 합니다.
+/// Limits the display percentage to 0-100%, and handles invalid negative or excessive values to
+/// prevent drawing outside the layout.
 pub(crate) fn progress_fill_width(width: i32, display_percent: f64) -> i32 {
     (f64::from(width) * display_percent.clamp(0.0, 100.0) / 100.0).round() as i32
 }
 
-/// 사용 가능한 너비에 맞춘 작업 표시줄 위젯 표현 단계입니다.
+/// Represents the stage of rendering the taskbar widget to fit the available width.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TaskbarLayoutMode {
-    /// 상태점과 두 사용량 창의 기간 라벨·사용률을 표시합니다.
+    /// Displays the status dot and the usage rates of the two usage windows with their period
+    /// labels.
     Full,
-    /// 기간 라벨을 생략하고 상태점과 두 사용량 창의 사용률을 표시합니다.
+    /// Displays the usage rates of the status dot and the two usage windows, omitting the period
+    /// labels.
     Compact,
-    /// 첫 번째 사용량 창의 사용률만 중앙에 표시합니다.
+    /// Displays only the usage rate of the first usage window in the center.
     Minimal,
 }
 
-/// 작업 표시줄 글라스 위젯의 고정 영역입니다.
+/// Represents the fixed area of the taskbar glass widget.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TaskbarLayout {
-    /// 현재 너비에 맞춘 표현 단계입니다.
+    /// Represents the rendering stage adapted to the current width.
     pub mode: TaskbarLayoutMode,
-    /// 전체 클라이언트 영역입니다.
+    /// Represents the entire client area.
     pub window: Rect,
-    /// 상태 점 영역입니다.
+    /// Represents the status dot area.
     pub dot: Option<Rect>,
-    /// 첫 번째 사용량 창(보통 5시간)의 레이블 영역입니다.
+    /// Represents the label area for the first usage window (typically 5 hours).
     pub label: Option<Rect>,
-    /// 두 번째 사용량 창(보통 주간)의 레이블 영역입니다.
+    /// The second usage window (typically weekly) label area.
     pub secondary_label: Option<Rect>,
-    /// 첫 번째 사용량 창의 오른쪽 고정 퍼센트 영역입니다.
+    /// The right fixed percentage area of the first usage window.
     pub percent: Rect,
-    /// 두 번째 사용량 창의 오른쪽 고정 퍼센트 영역입니다.
+    /// The right fixed percentage area of the second usage window.
     pub secondary_percent: Option<Rect>,
-    /// 첫 번째 사용량 창의 진행 막대 영역입니다.
+    /// The progress bar area of the first usage window.
     pub progress: Rect,
-    /// 두 번째 사용량 창의 진행 막대 영역입니다.
+    /// The progress bar area of the second usage window.
     pub secondary_progress: Option<Rect>,
 }
 
 impl TaskbarLayout {
-    /// 실제 클라이언트 크기와 DPI에 맞춰 고정 영역을 계산합니다.
+    /// Calculates the fixed areas according to the actual client size and DPI.
     pub fn for_size(width: i32, height: i32, dpi: u32) -> Self {
         Self::for_rows(width, height, dpi, true)
     }
 
-    /// 실제 클라이언트 크기와 표시할 행 수에 맞춰 고정 영역을 계산합니다.
+    /// Calculates the fixed areas according to the actual client size and the number of rows to
+    /// display, DPI, and whether the secondary area should be included.
     pub(crate) fn for_rows(width: i32, height: i32, dpi: u32, include_secondary: bool) -> Self {
         let scale = |value| logical_to_physical(value, dpi);
         let mode = if width >= scale(140) {

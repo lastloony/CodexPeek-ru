@@ -1,4 +1,4 @@
-//! 사용량 상세 팝업의 표현 모델과 DPI 독립 레이아웃 계산입니다.
+//! Represents the usage popup's display model and DPI-independent layout calculation.
 
 use super::{
     design::{DialogPalette, DialogTheme},
@@ -9,7 +9,7 @@ use crate::Language;
 
 pub(crate) const POPUP_WIDTH_LOGICAL: i32 = 400;
 
-/// owner-draw 메뉴 항목의 시각적 역할입니다.
+/// Provides the visual role of an owner-draw menu item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MenuItemKind {
     Command,
@@ -18,7 +18,7 @@ pub(crate) enum MenuItemKind {
     Separator,
 }
 
-/// 메뉴 항목 역할에 맞는 논리 픽셀 높이를 반환합니다.
+/// Returns the logical pixel height corresponding to the menu item's kind.
 pub(crate) const fn menu_item_height(kind: MenuItemKind) -> i32 {
     match kind {
         MenuItemKind::Command | MenuItemKind::Submenu => 32,
@@ -27,13 +27,13 @@ pub(crate) const fn menu_item_height(kind: MenuItemKind) -> i32 {
     }
 }
 
-/// UTF-16 레이블 길이를 바탕으로 메뉴 항목의 논리 픽셀 너비를 제한해 계산합니다.
+/// Calculates the logical pixel width of the menu item based on the UTF-16 label length.
 pub(crate) fn menu_item_width(text_units: usize) -> i32 {
     let estimated = text_units.saturating_mul(7).saturating_add(72);
     i32::try_from(estimated).unwrap_or(i32::MAX).clamp(220, 520)
 }
 
-/// 상세 팝업과 owner-draw 메뉴가 공유하는 색상 팔레트입니다.
+/// A color palette shared by the detailed popup and owner-draw menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct PopupPalette {
     pub(crate) background: u32,
@@ -47,7 +47,8 @@ pub(crate) struct PopupPalette {
     pub(crate) danger: u32,
 }
 
-/// 시스템 테마의 공통 지면 토큰을 팝업·메뉴용 불투명 COLORREF로 반환합니다.
+/// Returns a common surface token for popups and menus as a `COLORREF` for transparency. The token
+/// is specific to the light theme.
 pub(crate) const fn popup_palette(light: bool) -> PopupPalette {
     let theme = if light {
         DialogTheme::Light
@@ -68,14 +69,15 @@ pub(crate) const fn popup_palette(light: bool) -> PopupPalette {
     }
 }
 
-/// 사용량 상세 팝업에 표시할 창별 예측 문구입니다.
+/// A predictive phrase to display in a detailed popup for each window usage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PopupForecastLine {
     pub(crate) label: String,
     pub(crate) detail: String,
 }
 
-/// 네이티브 렌더러가 문자열을 해석하지 않고 소비하는 사용량 상세 표현입니다.
+/// A presentation format for usage details that the native renderer consumes and does not interpret
+/// as strings.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct UsagePopupPresentation {
     pub(crate) language: Language,
@@ -98,10 +100,12 @@ pub(crate) struct UsagePopupPresentation {
     pub(crate) daily_token_usage: Vec<crate::DailyTokenUsage>,
 }
 
-/// 현재 위젯 복사본을 상세 팝업 전용 구조로 변환합니다.
+/// Transforms a copy of the current widget into a dedicated structure for use in the detailed
+/// popup.
 ///
-/// `view`는 민감 정보가 제거된 UI 복사본이어야 하며, `language`는 레이블 선택에 사용됩니다.
-/// 반환값은 Win32 렌더러가 추가 문자열 파싱 없이 사용할 수 있습니다.
+/// The `view` must be a copy of the UI without sensitive information, and the `language` is used
+/// for label selection. The return value can be used by the Win32 renderer without additional
+/// string parsing.
 pub(crate) fn usage_popup_presentation(
     view: &WidgetViewModel,
     language: Language,
@@ -164,10 +168,12 @@ pub(crate) fn usage_popup_presentation(
     }
 }
 
-/// 앵커와 현재 모니터 작업 영역을 기준으로 팝업의 물리 픽셀 경계를 계산합니다.
+/// Calculates the physical pixel boundaries of the popup based on the anchor and the current
+/// monitor work area.
 ///
-/// `size`는 `(너비, 높이)`, `margin`과 `gap`은 물리 픽셀 단위입니다. 가능하면 앵커 위에
-/// 배치하고 공간이 부족하면 아래에 배치하며, 반환 경계는 항상 작업 영역 안에 제한됩니다.
+/// `size` is `(width, height)` . `margin` and `gap` are in physical pixels. Place the popup above
+/// the anchor when there is room and below it otherwise. Keep the returned bounds within the work
+/// area.
 pub(crate) fn place_popup(
     anchor: Rect,
     work_area: Rect,
@@ -195,21 +201,22 @@ pub(crate) fn place_popup(
     Rect::new(left, top, left + width, top + height)
 }
 
-/// 접근성 환경에서 커스텀 팝업을 사용할 수 있는지 나타냅니다.
+/// Indicates whether a custom popup can be used in an accessibility environment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PopupRenderMode {
     Custom,
     Native,
 }
 
-/// 표준 툴팁 표시 요청을 커스텀 화면으로 대체할지 나타냅니다.
+/// Indicates whether to substitute a custom screen for standard tooltip rendering requests.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TooltipShowDecision {
     ShowCustomAndParkNative,
     ShowNative,
 }
 
-/// 접근성 정책과 커스텀 창 생성 결과를 조합해 표준 툴팁 억제 여부를 결정합니다.
+/// Combines accessibility policies and the result of the custom window creation to determine
+/// whether to suppress standard tooltips.
 pub(crate) const fn tooltip_show_decision(
     mode: PopupRenderMode,
     custom_render_succeeded: bool,
@@ -221,15 +228,17 @@ pub(crate) const fn tooltip_show_decision(
     }
 }
 
-/// Windows 기본 툴팁 종료 알림에서 커스텀 팝업도 닫을지 결정합니다.
+/// Determines whether a custom popup should be closed when the native popup is terminated by a
+/// Windows notification.
 ///
-/// 기본 툴팁의 자동 종료와 실제 포인터 이탈은 알림만으로 구분할 수 없으므로, 위젯의 hover 추적이
-/// 유지되는 동안에는 커스텀 팝업을 보존합니다.
+/// Maintains a custom popup while the widget's hover tracking is active, as automatic termination
+/// of the default tooltip and actual pointer departure cannot be distinguished by notifications
+/// alone.
 pub(crate) const fn should_hide_custom_popup_on_native_pop(widget_hovered: bool) -> bool {
     !widget_hovered
 }
 
-/// 고대비 또는 스크린리더 사용 시 Windows 기본 UI로 안전하게 폴백합니다.
+/// Safely falls back to the standard Windows UI when using high contrast or a screen reader.
 pub(crate) const fn popup_render_mode(high_contrast: bool, screen_reader: bool) -> PopupRenderMode {
     if high_contrast || screen_reader {
         PopupRenderMode::Native
@@ -264,7 +273,8 @@ pub(crate) mod tests {
         }
     }
 
-    /// 실제 계정 없이 지면 렌더링·표현 테스트에서 재사용하는 고정 사용량입니다.
+    /// A fixed usage value reused in surface rendering and presentation tests without an actual
+    /// account, for testing purposes.
     pub(crate) fn ready_view() -> WidgetViewModel {
         WidgetViewModel {
             usage_profile_label: "Work".to_owned(),
@@ -310,7 +320,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// 위젯과 팝업에서 러시아어 글꼴과 간격을 확인할 고정 사용량입니다.
+    /// A fixed usage value to verify Russian fonts and spacing in widgets and popups.
     #[cfg(windows)]
     pub(crate) fn russian_ready_view() -> WidgetViewModel {
         let mut view = ready_view();

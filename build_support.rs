@@ -3,10 +3,10 @@ const ICON_HEADER_SIZE: usize = 6;
 const ICON_ENTRY_SIZE: usize = 16;
 const BITMAP_HEADER_SIZE: usize = 40;
 
-/// Windows 버전 리소스에 사용할 네 개의 16비트 버전 값을 패킹합니다.
+/// Pack four 16-bit version values for a Windows version resource.
 ///
-/// `version`은 `major.minor.patch` 또는 `major.minor.patch.build` 형식이어야 합니다.
-/// 각 구성 요소가 16비트 범위를 벗어나거나 숫자가 아니면 오류를 반환합니다.
+/// `version` must have the form `major.minor.patch` or `major.minor.patch.build` . Return an error
+/// if any component is not numeric or does not fit in 16 bits.
 pub fn version_quad(version: &str) -> Result<u64, &'static str> {
     let version = version.split(['-', '+']).next().unwrap_or(version);
     let components = version.split('.').collect::<Vec<_>>();
@@ -25,10 +25,10 @@ pub fn version_quad(version: &str) -> Result<u64, &'static str> {
         | u64::from(values[3]))
 }
 
-/// 두 개의 사용량 막대를 표현하는 결정적 멀티사이즈 ICO 데이터를 생성합니다.
+/// Generate a deterministic multi-size ICO representing two usage bars.
 ///
-/// 반환값에는 16, 32, 48픽셀 32비트 DIB 이미지와 투명 마스크가 포함됩니다.
-/// 외부 파일이나 시스템 설정을 읽지 않으므로 같은 코드에서는 항상 같은 바이트를 반환합니다.
+/// The result contains 16-, 32-, and 48-pixel 32-bit DIB images and transparency masks. It reads no
+/// external files or system settings, so the same code always returns the same bytes.
 pub fn usage_meter_icon() -> Vec<u8> {
     let images = ICON_SIZES
         .iter()

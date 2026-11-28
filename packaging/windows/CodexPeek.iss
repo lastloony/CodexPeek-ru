@@ -53,7 +53,7 @@ Name: "korean"; MessagesFile: "compiler:Languages\Korean.isl"
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "{#AppExeName}"; Flags: ignoreversion
 Source: "README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "README.en.md"; DestDir: "{app}"; Flags: ignoreversion
-; 한국어 README는 docs/translations에 위치하며 설치 시 파일명은 README.ko.md로 유지
+; The Korean README lives in docs/translations and is installed as README.ko.md.
 Source: "docs/translations/README.ko.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "SECURITY.md"; DestDir: "{app}"; Flags: ignoreversion

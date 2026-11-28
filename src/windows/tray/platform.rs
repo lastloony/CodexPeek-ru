@@ -96,7 +96,7 @@ impl Drop for MenuRenderState {
     }
 }
 
-/// 셸 명령을 하나의 워커에서 직렬화하고 대기 명령을 최신 값으로 합치는 실행기입니다.
+/// A worker that serializes shell commands and combines pending commands with the latest value.
 struct CoalescingWorker<C> {
     pending: Arc<Mutex<C>>,
     trigger: SyncSender<()>,
@@ -104,10 +104,11 @@ struct CoalescingWorker<C> {
 }
 
 impl<C: Clone + Send + 'static> CoalescingWorker<C> {
-    /// 느릴 수 있는 최신 명령 하나를 전용 워커에서 실행합니다.
+    /// Executes a single command in a dedicated worker to prevent slowdowns.
     ///
-    /// `submit`은 진행 중인 명령을 기다리지 않습니다. 대기 중인 여러 명령은 마지막 값으로 합쳐지며,
-    /// 외부 호출이 정지한 경우에도 워커 스레드를 추가로 만들지 않습니다.
+    /// The `submit` method does not wait for the command to complete. Multiple pending commands are
+    /// combined with the last value, and no additional worker threads are created even if the
+    /// external call terminates.
     fn spawn<H>(
         initial: C,
         handler_factory: impl FnOnce() -> H + Send + 'static,
@@ -156,7 +157,8 @@ impl<C: Clone + Send + 'static> CoalescingWorker<C> {
         let _ = self.trigger.try_send(());
     }
 
-    /// 현재 셸 호출이 끝나고 워커가 보유 리소스를 해제했을 때 완료 신호를 반환합니다.
+    /// Returns a completion signal when the current shell call ends and the worker releases its
+    /// resources.
     fn begin_shutdown(&self) -> mpsc::Receiver<()> {
         let (completion, receiver) = mpsc::sync_channel(1);
         *self
@@ -168,7 +170,7 @@ impl<C: Clone + Send + 'static> CoalescingWorker<C> {
     }
 }
 
-/// 트레이 워커에 전달하는 최신 아이콘 표시 명령입니다.
+/// A tray update command to be passed to the tray worker.
 #[derive(Clone)]
 struct TrayUpdate {
     percent: Option<f64>,
@@ -176,16 +178,18 @@ struct TrayUpdate {
     restore: bool,
 }
 
-/// Explorer 셸 호출과 UI 메시지 처리를 분리하는 비동기 트레이 아이콘입니다.
+/// An asynchronous tray icon that separates Explorer shell calls and UI message handling.
 pub(crate) struct AsyncTrayIcon {
     worker: CoalescingWorker<TrayUpdate>,
 }
 
 impl AsyncTrayIcon {
-    /// Explorer 셸 호출을 전용 워커에서 실행하는 트레이 아이콘을 만듭니다.
+    /// Creates a tray icon that calls the Explorer shell exclusively from a worker. The icon is
+    /// created in the foreground.
     ///
-    /// `owner`는 트레이 콜백을 받을 UI 창입니다. 생성·갱신·복구·삭제 셸 호출은 UI 스레드를
-    /// 차단하지 않으며, Explorer가 응답하지 않으면 마지막 명령 하나만 대기합니다.
+    /// The `owner` is the UI window that receives tray callbacks. Shell creation, update, restore,
+    /// and shutdown calls do not block the UI thread, and the last command is waited for if
+    /// Explorer is unresponsive.
     pub(crate) fn new(owner: HWND, percent: Option<f64>, tip: &str) -> io::Result<Self> {
         let initial = TrayUpdate {
             percent,
@@ -213,20 +217,20 @@ impl AsyncTrayIcon {
         Ok(Self { worker })
     }
 
-    /// 최신 상태로 트레이 아이콘 갱신을 예약하고 즉시 반환합니다.
+    /// Reserves the tray icon update to the latest state and immediately returns.
     pub(crate) fn update(&self, percent: Option<f64>, tip: &str) {
         self.submit(percent, tip, false);
     }
 
-    /// Explorer 재시작 후 트레이 아이콘 복구를 예약하고 즉시 반환합니다.
+    /// Reserves the tray icon restore after Explorer restart and immediately returns.
     pub(crate) fn restore(&self, percent: Option<f64>, tip: &str) {
         self.submit(percent, tip, true);
     }
 
-    /// 아이콘 삭제를 워커에서 완료한 뒤 수신기로 알립니다.
+    /// Completes the icon deletion in the worker and notifies the receiver.
     ///
-    /// 반환된 수신기는 `TrayIcon`의 drop이 끝난 후에만 값을 받습니다. 호출자는 owner 창을
-    /// 파괴하기 전에 이 신호를 확인해야 합니다.
+    /// The receiver only receives a value when the `TrayIcon` 's drop is complete. The caller must
+    /// verify this signal before destroying the owner window.
     pub(crate) fn begin_shutdown(&self) -> mpsc::Receiver<()> {
         self.worker.begin_shutdown()
     }
@@ -240,7 +244,7 @@ impl AsyncTrayIcon {
     }
 }
 
-/// 알림 영역 아이콘과 동적 미터 아이콘의 소유자입니다.
+/// The owner of the tray icon and dynamic meter icon.
 pub(crate) struct TrayIcon {
     owner: HWND,
     icon: HICON,
@@ -329,10 +333,10 @@ impl TrayIcon {
         result
     }
 
-    /// `WM_MEASUREITEM`의 owner-draw 메뉴 항목 크기를 DPI에 맞게 제공합니다.
+    /// Provides the DPI-aware size for the owner-draw menu item in the `WM_MEASUREITEM` message.
     ///
-    /// `lparam`은 Windows가 전달한 `MEASUREITEMSTRUCT` 포인터여야 합니다. 이 앱이 만든 메뉴가
-    /// 아니면 `false`를 반환하며 구조체를 변경하지 않습니다.
+    /// The `lparam` must be a pointer to the `MEASUREITEMSTRUCT` passed by Windows. If the app did
+    /// not create the menu, return `false` and do not modify the structure.
     pub(crate) unsafe fn measure_menu_item(lparam: LPARAM) -> bool {
         if lparam.0 == 0 {
             return false;
@@ -347,10 +351,12 @@ impl TrayIcon {
         true
     }
 
-    /// `WM_DRAWITEM`의 메뉴 항목을 지면 팔레트와 각진 선택 영역으로 그립니다.
+    /// Draws the menu item on the screen with a palette and clipped selection area in the
+    /// `WM_DRAWITEM` message.
     ///
-    /// `lparam`은 Windows가 전달한 `DRAWITEMSTRUCT` 포인터여야 합니다. 항목 데이터가 이 앱의
-    /// 렌더 모델이 아니면 `false`를 반환해 기본 처리가 계속되도록 합니다.
+    /// The `lparam` must be a pointer to the `DRAWITEMSTRUCT` passed by Windows. If the item data
+    /// is not from the app's rendering model, return `false` to allow default processing to
+    /// continue.
     pub(crate) unsafe fn draw_menu_item(lparam: LPARAM) -> bool {
         if lparam.0 == 0 {
             return false;
@@ -439,10 +445,11 @@ unsafe fn meter_icon(percent: Option<f64>) -> io::Result<HICON> {
     .map_err(|_| io::Error::last_os_error())
 }
 
-/// 검증된 순수 메뉴 트리를 지정한 Win32 팝업 메뉴에 재귀적으로 추가합니다.
+/// Recursively adds a validated native menu tree to the specified Win32 popup menu.
 ///
-/// `menu`는 호출자가 소유한 유효한 팝업 메뉴여야 합니다. 성공적으로 연결된 하위 메뉴의
-/// 소유권은 `menu`로 이전되며, 연결 전에 실패한 하위 메뉴는 이 함수가 정리합니다.
+/// The `menu` must be a valid popup menu owned by the caller. Ownership of successfully connected
+/// submenus is transferred to the `menu` , and submenus that failed to connect before this function
+/// cleans them up.
 unsafe fn populate_native_menu(
     menu: HMENU,
     entries: &[TrayMenuEntry],
@@ -755,9 +762,11 @@ fn has_item_state(item: &DRAWITEMSTRUCT, state: windows::Win32::UI::Controls::OD
     item.itemState.0 & state.0 != 0
 }
 
-/// 실제 메뉴 글꼴로 번역 문자열의 폭을 측정하고 체크·화살표 여백을 포함한 물리 폭을 반환합니다.
+/// Measures the width of the translated string in the specified menu visual, including the
+/// character-spacing and arrow padding.
 ///
-/// 화면 DC와 임시 글꼴은 호출 안에서 정리하며 측정 실패 시 기존 보수적 추정으로 폴백합니다.
+/// The screen DC and temporary font are cleaned up within the call, and a conservative estimate is
+/// used as a fallback if measurement fails.
 unsafe fn measure_menu_width(visual: &MenuItemVisual) -> i32 {
     let scale = |value| logical_to_physical(value, visual.dpi);
     if visual.kind == MenuItemKind::Separator {
@@ -930,9 +939,9 @@ unsafe fn separator(menu: HMENU) -> Option<()> {
         .map(|_| ())
 }
 
-/// 클릭할 수 없는 정보 배너 항목을 메뉴에 추가합니다.
+/// Adds an information banner item to the menu that is not clickable.
 ///
-/// 명령 식별자로 0을 사용하므로 선택되어도 어떤 동작도 발생하지 않습니다.
+/// Uses 0 as the command identifier, so no action occurs when selected.
 unsafe fn add_info_banner(menu: HMENU, text: &str) -> Option<()> {
     let wide: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     AppendMenuW(
@@ -960,7 +969,8 @@ mod tests {
         use super::*;
         for light in [true, false] {
             for rtl in [false, true] {
-                // SAFETY: 메뉴와 렌더 데이터는 이 테스트만 소유하며 UI 명령은 실행하지 않습니다.
+                // SAFETY: The menu and rendering data are owned by this test alone. It does not
+                // invoke any UI commands.
                 unsafe {
                     let menu = CreatePopupMenu().unwrap();
                     let mut render = MenuRenderState::new(light, 96, rtl);

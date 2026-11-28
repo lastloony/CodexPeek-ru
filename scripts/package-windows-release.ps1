@@ -29,7 +29,7 @@ foreach ($requiredFile in @(
     $installerScript
     (Join-Path $repositoryRoot "README.md")
     (Join-Path $repositoryRoot "README.en.md")
-    # 한국어 README는 docs/translations에 있지만 아카이브에는 README.ko.md로 포함됨
+    # Include the Korean README from docs/translations in the archive as README.ko.md.
     (Join-Path $repositoryRoot "docs/translations/README.ko.md")
     (Join-Path $repositoryRoot "LICENSE")
     (Join-Path $repositoryRoot "SECURITY.md")
@@ -63,7 +63,7 @@ try {
     New-Item -ItemType Directory -Path $stagingRoot | Out-Null
     Copy-Item -LiteralPath $executablePath `
         -Destination (Join-Path $stagingRoot "codex-peek.exe")
-    # Source: 리포지토리 루트 기준 원본 경로, Name: 아카이브에 포함될 파일명(릴리스 계약)
+    # Source is relative to the repository root. Name is the file name in the release archive.
     $releaseDocuments = @(
         @{ Source = "README.md";                      Name = "README.md" }
         @{ Source = "README.en.md";                   Name = "README.en.md" }

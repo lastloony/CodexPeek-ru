@@ -1,4 +1,4 @@
-//! 알림 영역 아이콘과 메뉴의 Windows 구현입니다.
+//! Windows app tray icon and menu implementation.
 
 #[cfg(windows)]
 mod platform;
@@ -24,53 +24,55 @@ use super::{
 const PROFILE_COMMAND_START: u16 = 1000;
 const PROFILE_COMMAND_END: u16 = 1007;
 
-/// 트레이 메뉴에 표시할 순수 항목 모델입니다.
+/// A pure item model to display in the tray menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TrayMenuEntry {
-    /// 선택 가능한 명령 항목입니다.
+    /// A selectable command item.
     Command(TrayMenuCommand),
-    /// 한 단계 아래에 표시할 하위 메뉴입니다.
+    /// A submenu to display below it.
     Submenu(TraySubmenu),
-    /// 메뉴 구획을 나누는 구분선입니다.
+    /// A separator to divide menu sections.
     Separator,
 }
 
-/// Win32 팝업 메뉴에 연결할 하위 메뉴의 표시 정보입니다.
+/// A struct representing the display information for a submenu to be connected to the Win32 popup
+/// menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TraySubmenu {
-    /// 상위 메뉴에 표시할 지역화 문구입니다.
+    /// The localized string to display in the top-level menu.
     pub label: String,
-    /// 하위 메뉴에 순서대로 표시할 항목입니다.
+    /// Displays menu items in order within the submenu.
     pub entries: Vec<TrayMenuEntry>,
 }
 
-/// Win32 메뉴에 추가할 명령 항목의 표시 정보입니다.
+/// Defines the display information for command items to be added to the Win32 menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrayMenuCommand {
-    /// 플랫폼 메뉴 명령 식별자입니다.
+    /// Identifies the platform menu command ID.
     pub id: u16,
-    /// 사용자에게 표시할 지역화 문구입니다.
+    /// Specifies the localized string to display to the user.
     pub label: String,
-    /// 메뉴 체크 표시 여부입니다.
+    /// Indicates whether a menu item is checked.
     pub checked: bool,
 }
 
-/// 한 번 열린 트레이 팝업의 메뉴 트리와 고정된 형식화 동작 매핑입니다.
+/// Represents the menu tree and a fixed-format action mapping for a previously opened tray popup.
 ///
-/// 모델을 만든 뒤에는 팝업이 닫힐 때까지 같은 값을 유지해야 하며, 변경 가능한 런타임
-/// 설정에서 다시 만들면 안 됩니다.
+/// The `TrayMenuModel` must be created and maintained until the popup is closed, and cannot be
+/// recreated with runtime settings that can be changed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrayMenuModel {
-    /// Win32 팝업 메뉴에 추가할 순수 메뉴 트리입니다.
+    /// Displays a complete menu tree within the Win32 popup menu.
     pub entries: Vec<TrayMenuEntry>,
     actions: Vec<(u16, UiAction)>,
 }
 
 impl TrayMenuModel {
-    /// 팝업이 반환한 명령 식별자를 모델 생성 시 고정한 동작으로 변환합니다.
+    /// Transforms the command ID returned by the popup menu into an action at the time the model is
+    /// created.
     ///
-    /// 알 수 없는 식별자는 `None`을 반환합니다. 프로필 목록이 이후 변경되어도 이 모델의
-    /// 프로필 식별자 매핑은 바뀌지 않습니다.
+    /// If an unknown identifier is encountered, `None` is returned. The profile list mapping for
+    /// this model does not change even if it is subsequently modified.
     pub fn action(&self, id: u16) -> Option<UiAction> {
         self.actions
             .iter()
@@ -78,15 +80,15 @@ impl TrayMenuModel {
     }
 }
 
-/// 현재 설정에 맞는 트레이 메뉴 항목을 순서대로 반환합니다.
+/// Returns the menu items in order, corresponding to the current settings.
 pub fn tray_menu_entries(settings: &UiSettings) -> Vec<TrayMenuEntry> {
     tray_menu_model(settings).entries
 }
 
-/// 현재 설정으로 한 팝업의 메뉴 트리와 명령 매핑을 함께 만듭니다.
+/// Creates the menu tree and command mapping for a popup with the current settings.
 ///
-/// 프로필 선택 명령은 최대 여덟 개의 예약 ID `1000..=1007`에 목록 순서대로 연결됩니다.
-/// 반환 모델은 `TrackPopupMenu`가 끝날 때까지 보관해야 합니다.
+/// Profile selection commands are linked sequentially in an eight-character range `1000..=1007` .
+/// The returned model must be retained until the `TrackPopupMenu` ends.
 pub fn tray_menu_model(settings: &UiSettings) -> TrayMenuModel {
     let language = settings.resolved_language;
     let mut entries = Vec::new();
@@ -346,7 +348,7 @@ fn push_submenu(
     }));
 }
 
-/// 업데이트 검사 상태에 맞는 트레이 메뉴 문구를 반환합니다.
+/// Returns the tray menu text corresponding to the update check status.
 pub fn update_menu_text(
     status: crate::UpdatePresentationStatus,
     language: crate::Language,
@@ -372,17 +374,17 @@ fn usage_mode_menu_text(show_remaining: bool, language: crate::Language) -> &'st
     crate::localized_text(key, language)
 }
 
-/// 언어 선택 메뉴 항목의 문구를 반환합니다.
+/// Returns the text for the language selection menu item.
 ///
-/// 각 언어 이름은 현재 UI 언어와 무관하게 항상 해당 언어의 고유 표기(endonym)로
-/// 표시합니다. 예를 들어 한국어 항목은 영어 모드에서도 "한국어"로, 영어 항목은
-/// 한국어 모드에서도 "English"로 표시됩니다. 이렇게 하면 현재 UI 언어를 읽지
-/// 못하는 사용자도 자기 언어 항목을 찾아 전환할 수 있습니다.
+/// Each language name is always displayed as the language's unique name (endonym), regardless of
+/// the current UI language. For example, the Korean item is displayed as "Korean" even in English
+/// mode, and the English item is displayed as "English" even in Korean mode. This allows users who
+/// cannot read the current UI language to find and switch to their own language item.
 ///
-/// 접두어("언어:"/"Language:")와 "자동" 문구는 현재 UI 언어를 따릅니다.
+/// Prefixes ("Language:" / "Language:") and the "Auto" string follow the current UI language.
 ///
-/// `option`은 메뉴 항목이 나타내는 언어 설정이고, `resolved`는 현재 적용된
-/// UI 언어입니다. 결과 메뉴 문구를 반환합니다.
+/// `option` is the language setting represented by the menu item, and `resolved` is the currently
+/// applied UI language. Returns the resulting menu text.
 pub fn language_menu_label(option: LanguagePreference, resolved: Language) -> String {
     match option {
         LanguagePreference::Auto => auto_language_menu_label(resolved).to_string(),
