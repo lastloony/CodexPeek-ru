@@ -2,31 +2,31 @@ use std::time::{Duration, SystemTime};
 
 use crate::{Language, UsageError};
 
-/// 사용량 제한 창의 종류를 구분합니다.
+/// This enum distinguishes the types of usage limit windows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum WindowKind {
-    /// 짧은 주기의 기본 사용량 창입니다.
+    /// This is the primary usage limit window with a short period.
     Primary,
-    /// 긴 주기의 보조 사용량 창입니다.
+    /// This is the secondary usage limit window with a long period.
     Secondary,
 }
 
-/// 사용량 비율에 따라 표시할 상태 수준입니다.
+/// This enum represents the status level to display based on usage ratio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageLevel {
-    /// 사용량이 0% 이상 50% 미만인 안정 상태입니다.
+    /// The usage is between 0% and 50%, indicating a stable state.
     Stable,
-    /// 사용량이 50% 이상 75% 미만인 일반 상태입니다.
+    /// The usage is between 50% and 75%, indicating a normal state.
     Normal,
-    /// 사용량이 75% 이상 90% 미만인 주의 상태입니다.
+    /// The usage is between 75% and 90%, indicating a caution state.
     Caution,
-    /// 사용량이 90% 이상 100% 미만인 위험 상태입니다.
+    /// The usage is between 90% and 100%, indicating a danger state.
     Danger,
-    /// 사용량이 100% 이상인 제한 상태입니다.
+    /// The usage is greater than 100%, indicating a limited state.
     Limited,
 }
 
-/// Windows 현지 시간대로 변환된 초기화 날짜와 시각입니다.
+/// The initialized date and time are converted to the Windows local time zone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ResetDateTime {
     year: u16,
@@ -38,9 +38,9 @@ pub(crate) struct ResetDateTime {
 }
 
 impl ResetDateTime {
-    /// 검증된 달력 구성 요소로 초기화 시각을 만듭니다.
+    /// Creates a resetDateTime object using a validated calendar component.
     ///
-    /// `weekday`는 Windows `SYSTEMTIME`과 같은 일요일 0부터 토요일 6까지의 값입니다.
+    /// `weekday` is a value from Sunday 0 to Saturday 6, similar to Windows `SYSTEMTIME` .
     pub(crate) fn new(
         year: u16,
         month: u16,
@@ -70,7 +70,7 @@ impl ResetDateTime {
         })
     }
 
-    /// 날짜 순서와 현지화된 요일을 적용해 초기화 시각을 반환합니다.
+    /// Returns an initializedDateTime object with applied date order and localized day of the week.
     pub(crate) fn localized_label(self, language: Language) -> String {
         let weekday = localized_weekday(language, self.weekday as usize);
         match language {
@@ -103,23 +103,23 @@ impl ResetDateTime {
     }
 }
 
-/// 하나의 사용량 제한 창과 다음 초기화 시각을 표현합니다.
+/// Represents a single usage window and the next resetDateTime.
 #[derive(Clone, Debug, PartialEq)]
 pub struct UsageWindow {
-    /// 기본 또는 보조 사용량 창의 종류입니다.
+    /// Indicates whether the usage window is a primary or secondary window.
     pub kind: WindowKind,
-    /// 원본 사용량 비율이며 100을 초과하는 값도 보존합니다.
+    /// The original usage percentage, preserving values greater than 100.
     pub used_percent: f64,
-    /// 서버가 제공한 사용량 창 길이(분)입니다.
+    /// The length of the usage window in minutes, provided by the server.
     pub window_duration_mins: Option<u64>,
-    /// 서버가 제공한 다음 초기화 시각입니다.
+    /// The next resetDateTime provided by the server.
     pub resets_at: Option<SystemTime>,
 }
 
 impl UsageWindow {
-    /// 유효한 사용량 비율로 사용량 창을 생성합니다.
+    /// Creates a usage window with a valid usage percentage.
     ///
-    /// 음수 또는 유한하지 않은 비율은 유효하지 않은 서버 응답으로 처리합니다.
+    /// Handles invalid server responses by rejecting negative or unbounded percentages.
     pub fn new(
         kind: WindowKind,
         used_percent: f64,
@@ -138,12 +138,12 @@ impl UsageWindow {
         })
     }
 
-    /// 막대 렌더링에 사용할 0부터 100까지의 비율을 반환합니다.
+    /// Returns a percentage value from 0 to 100 to be used for bar rendering.
     pub fn bar_percent(&self) -> f64 {
         self.used_percent.clamp(0.0, 100.0)
     }
 
-    /// 원본 사용량 비율에 대응하는 전역 상태 수준을 반환합니다.
+    /// Returns the global state level corresponding to the original usage percentage.
     pub fn level(&self) -> UsageLevel {
         match self.used_percent {
             value if value < 50.0 => UsageLevel::Stable,
@@ -154,12 +154,12 @@ impl UsageWindow {
         }
     }
 
-    /// 사용량 창의 실제 길이 또는 종류별 대체 문구를 반환합니다.
+    /// Returns a label for the usage window, either the default or a localized alternative.
     pub fn period_label(&self, language: Language) -> String {
         self.period_label_with_width(language, false)
     }
 
-    /// 위젯에 들어갈 짧은 기간 문구를 반환합니다.
+    /// Returns a short period label for use in a widget.
     pub(crate) fn compact_period_label(&self, language: Language) -> String {
         self.period_label_with_width(language, true)
     }
@@ -181,7 +181,7 @@ impl UsageWindow {
         format_duration_unit(value, unit, language)
     }
 
-    /// 현재 시각을 기준으로 다음 초기화까지 남은 시간을 반환합니다.
+    /// Returns the time remaining until the next resetDateTime, based on the current time.
     pub fn remaining_label(&self, language: Language, now: SystemTime) -> String {
         let Some(resets_at) = self.resets_at else {
             return reset_unavailable_label(language).to_owned();
@@ -194,18 +194,20 @@ impl UsageWindow {
     }
 }
 
-/// 프로필 관리 화면에만 표시하는 검증된 로그인 이메일입니다.
+/// A validated login email displayed only on the profile management screen.
 ///
-/// 실행 중 메모리에만 보관하며 설정·사용량 기록에 직렬화하지 않습니다. `Debug` 출력은
-/// 내용을 숨기므로 실제 주소는 화면을 그릴 때만 `as_str`로 꺼냅니다.
+/// It is stored only in memory while running and is not serialized to usage or configuration logs.
+/// The `Debug` output hides the content, so the actual address is retrieved via `as_str` only when
+/// drawing the screen.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AccountEmail(String);
 
 impl AccountEmail {
-    /// RPC에서 받은 이메일이 단일 행으로 표시 가능한 경우에만 보관합니다.
+    /// Stores the email only when it can be displayed as a single line in RPC.
     ///
-    /// `value`가 254바이트를 넘거나 공백·제어 문자·방향 제어 문자를 포함하거나 `@` 앞뒤가
-    /// 비어 있으면 `None`을 반환합니다. 주소의 유효성이나 계정 소유권을 별도로 확인하지 않습니다.
+    /// Return `None` if `value` exceeds 254 bytes, contains whitespace, control characters or
+    /// bidirectional control characters, or has an empty part on either side of `@` . This does not
+    /// independently verify address validity or account ownership.
     pub fn new(value: String) -> Option<Self> {
         let (local, domain) = value.split_once('@')?;
         if value.len() > 254
@@ -223,7 +225,8 @@ impl AccountEmail {
         Some(Self(value))
     }
 
-    /// 프로필 관리 화면과 보조 기술에 전달할 이메일을 빌립니다. 로그에는 사용하지 않습니다.
+    /// Builds an email to be passed to the profile management screen and assistive technology. It
+    /// is not used in logs.
     pub fn as_str(&self) -> &str {
         &self.0
     }
@@ -235,36 +238,39 @@ impl std::fmt::Debug for AccountEmail {
     }
 }
 
-/// 기본 및 보조 사용량 창과 메모리 전용 계정 표시 정보를 전달하는 조회 결과입니다.
+/// A query result that passes usage and memory account display information to the basic and
+/// auxiliary usage windows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodexUsage {
-    /// 같은 조회의 `account/read`에서 확인한 로그인 이메일이며 파일에 저장하지 않습니다.
+    /// The `account/read` account email from the same query, which is not stored in the file.
     pub account_email: Option<AccountEmail>,
-    /// 짧은 주기의 기본 사용량 창입니다.
+    /// A short-period basic usage window.
     pub primary: Option<UsageWindow>,
-    /// 긴 주기의 보조 사용량 창입니다.
+    /// A long-period auxiliary usage window.
     pub secondary: Option<UsageWindow>,
-    /// 사용 가능한 리셋권 정보입니다. 서버가 제공하지 않으면 `None`입니다.
+    /// Information about reset credits that can be used to fully reset the usage window. The server
+    /// does not provide it, so it returns `None` .
     pub reset_credits: Option<ResetCredits>,
-    /// 사용량 정보를 성공적으로 가져온 시각입니다.
+    /// The timestamp when usage information was successfully fetched.
     pub fetched_at: SystemTime,
-    /// app-server가 반환한 최근 일별 토큰 사용량입니다.
+    /// The recent daily token usage returned by the app-server.
     pub daily_token_usage: Vec<DailyTokenUsage>,
 }
 
-/// 하루 단위로 집계된 Codex 토큰 사용량입니다.
+/// A struct for daily token usage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DailyTokenUsage {
-    /// 사용량이 시작된 UTC 날짜 문자열입니다.
+    /// The start date in UTC as a string.
     pub start_date: String,
-    /// 해당 날짜에 사용한 토큰 수입니다.
+    /// The number of tokens used on that date.
     pub tokens: u64,
 }
 
 impl DailyTokenUsage {
-    /// 날짜와 토큰 수로 일별 사용량을 만듭니다.
+    /// A function to create a `DailyTokenUsage` from a start date and token count.
     ///
-    /// 입력값 검증과 최대 14일 제한은 app-server 응답을 변환하는 경계에서 수행합니다.
+    /// Input validation and the maximum 14-day limit are performed within the boundary of
+    /// converting the app-server response.
     pub fn new(start_date: impl Into<String>, tokens: u64) -> Self {
         Self {
             start_date: start_date.into(),
@@ -273,10 +279,15 @@ impl DailyTokenUsage {
     }
 }
 
-/// 사용량 창 종류의 의미를 숫자 기간 없이 지역화한 레이블로 반환합니다.
+/// Returns a localized label for the window kind without using numeric periods. `kind` specifies a
+/// short-term or weekly window, and `language` specifies the display language. The returned string
+/// is static and can be used when the actual server period is unavailable or when the UI needs to
+/// emphasize the period kind itself.
 ///
-/// `kind`는 단기 또는 주간 창을, `language`는 표시 언어를 지정합니다. 반환 문자열은 정적이며
-/// 실제 서버 기간이 없거나 UI가 기간 종류 자체를 강조할 때 사용할 수 있습니다.
+/// Returns a localized label for the window kind without using numeric periods. `kind` specifies a
+/// short-term or weekly window, and `language` specifies the display language. The returned string
+/// is static and can be used when the actual server period is unavailable or when the UI needs to
+/// emphasize the period kind itself.
 pub(crate) fn window_kind_label(kind: WindowKind, language: Language) -> &'static str {
     let (primary, secondary) = match language {
         Language::Korean => ("단기", "주간"),
@@ -345,21 +356,23 @@ fn reset_soon_label(language: Language) -> &'static str {
     }
 }
 
-/// 사용량 제한 창을 완전히 초기화할 수 있는 리셋권 정보입니다.
+/// Information about reset credits that allows you to fully initialize the usage window.
 ///
-/// 개수는 서버가 알려준 권위 있는 값이며, 만료 시각은 표시 지원용으로만 사용합니다.
+/// The number of reset credits is the authoritative value provided by the server, and the expiry
+/// time is used only for display support.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ResetCredits {
-    /// 사용 가능한 리셋권 개수입니다.
+    /// The number of available reset credits.
     pub available_count: u32,
-    /// 보유 리셋권 중 가장 빠른 만료 시각입니다.
+    /// The nearest expiry time among the held reset credits.
     pub nearest_expiry: Option<SystemTime>,
 }
 
-/// 리셋권 개수와 현지화된 만료 문자열로 표시 문구를 만듭니다.
+/// Creates a display label by combining the number of reset credits and the localized expiry
+/// string.
 ///
-/// `expiry_text`는 이미 현지 시간대로 변환된 만료 표시 문자열입니다.
-/// 개수가 0이면 표시할 의미가 없으므로 `None`을 반환합니다.
+/// `expiry_text` is the expiry display string already converted to the local time. If the count is
+/// 0, there is no meaning to display it, so it returns `None` .
 pub(crate) fn reset_credits_label(
     available_count: u32,
     expiry_text: Option<&str>,
@@ -458,7 +471,7 @@ fn format_remaining_duration(remaining: Duration, language: Language) -> String 
     format_duration_unit(minutes, DurationUnit::Minute, language)
 }
 
-/// 사용량 기간과 예측 시간에 쓰는 단위입니다.
+/// An enum representing the units of time used for writing usage periods and prediction times.
 #[derive(Clone, Copy)]
 pub(crate) enum DurationUnit {
     Day,
@@ -466,7 +479,8 @@ pub(crate) enum DurationUnit {
     Minute,
 }
 
-/// 러시아어 수량에 맞는 명사 형태(1, 2–4, 그 외)를 고릅니다.
+/// Selects the appropriate noun form (1, 2–4, or other) for the Russian quantity. The forms are
+/// `[&str; 3]` .
 pub(crate) fn russian_plural(value: u64, forms: [&str; 3]) -> &str {
     match (value % 10, value % 100) {
         (_, 11..=14) => forms[2],
@@ -476,7 +490,7 @@ pub(crate) fn russian_plural(value: u64, forms: [&str; 3]) -> &str {
     }
 }
 
-/// 기간을 나타내는 러시아어 단위의 기본형과 숫자를 반환합니다.
+/// Returns the base form and number in Russian for representing the duration.
 pub(crate) fn format_russian_duration(value: u64, unit: DurationUnit) -> String {
     let forms = match unit {
         DurationUnit::Day => ["день", "дня", "дней"],

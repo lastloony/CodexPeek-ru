@@ -5,22 +5,23 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-/// 시스템 프로필을 포함해 관리할 수 있는 사용량 프로필의 최대 개수입니다.
+/// The maximum number of usage profiles that can be managed, including system profiles.
 pub const MAX_USAGE_PROFILES: usize = 8;
 
 const MAX_PROFILE_LABEL_SCALARS: usize = 40;
 
-/// Codex 사용량을 조회할 프로필의 안정적인 식별자입니다.
+/// A stable identifier for a profile to query Codex usage.
 #[derive(Clone, Copy, Debug, Deserialize, Hash, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UsageProfileId {
-    /// 현재 사용자 계정의 기본 Codex 환경을 사용하는 변경 불가 프로필입니다.
+    /// A system profile representing the default Codex environment for the current user account; it
+    /// is immutable.
     System,
-    /// 앱이 생성한 격리 Codex 환경의 숫자 식별자입니다.
+    /// A numeric identifier for the isolated Codex environment created by the application.
     Managed(u32),
 }
 
-/// 사용자가 생성한 격리 Codex 환경의 표시 정보입니다.
+/// A data structure representing a managed usage profile.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct ManagedUsageProfile {
     sequence: u32,
@@ -28,18 +29,19 @@ pub struct ManagedUsageProfile {
 }
 
 impl ManagedUsageProfile {
-    /// 이 관리 프로필의 안정적인 숫자 식별자를 반환합니다.
+    /// Returns the stable numeric identifier of the profile as a `UsageProfileId` .
     pub fn id(&self) -> UsageProfileId {
         UsageProfileId::Managed(self.sequence)
     }
 
-    /// 사용자 화면에 표시할 검증된 프로필 이름을 반환합니다.
+    /// Returns the validated profile name to display on the user interface.
     pub fn label(&self) -> &str {
         &self.label
     }
 }
 
-/// 시스템 프로필과 관리 프로필의 목록 및 현재 선택 상태입니다.
+/// A data structure containing a list of system profiles and managed profiles, along with the
+/// current selection state.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub struct UsageProfileCatalog {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -61,9 +63,9 @@ impl Default for UsageProfileCatalog {
 }
 
 impl UsageProfileCatalog {
-    /// 카탈로그의 저장 값과 참조 무결성을 검증합니다.
+    /// Validates the stored value and reference integrity of the catalog.
     ///
-    /// 유효하지 않은 데이터는 안전하게 거부하며, 호출자는 설정 복구 절차를 선택해야 합니다.
+    /// Safely rejects invalid data, and the caller must select a configuration recovery procedure.
     pub fn validate(&self) -> Result<(), ProfileValidationError> {
         if self.next_sequence == 0 {
             return Err(ProfileValidationError::InvalidId);
@@ -102,9 +104,10 @@ impl UsageProfileCatalog {
         Ok(())
     }
 
-    /// 새 관리 프로필을 추가하고 생성된 프로필 정보를 반환합니다.
+    /// Adds a new managed profile and returns the created profile information.
     ///
-    /// 시스템 프로필을 포함한 최대 개수를 초과하면 프로필을 추가하지 않습니다.
+    /// Does not add a profile if the maximum number of profiles, including system profiles, is
+    /// exceeded.
     pub fn add(&mut self, label: &str) -> Result<ManagedUsageProfile, ProfileValidationError> {
         let label = self.validate_new_label(label, None)?;
         if self.managed.len() + 1 >= MAX_USAGE_PROFILES {
@@ -126,10 +129,10 @@ impl UsageProfileCatalog {
         Ok(profile)
     }
 
-    /// 지정한 사용량 프로필의 표시 이름을 변경합니다.
+    /// Renames a specified usage profile's display name.
     ///
-    /// 시스템 프로필의 이름은 선택 상태나 실행 환경을 바꾸지 않고 저장합니다. 대소문자를 구분하지
-    /// 않는 중복 이름과 유효하지 않은 이름은 거부합니다.
+    /// Saves the system profile name without changing the selection state or execution environment.
+    /// It rejects duplicate names (case-insensitive) and invalid names.
     pub fn rename(
         &mut self,
         id: UsageProfileId,
@@ -149,9 +152,9 @@ impl UsageProfileCatalog {
         Ok(())
     }
 
-    /// 사용량을 표시할 프로필을 선택합니다.
+    /// Selects a profile to display usage; it must be a valid `UsageProfileId` .
     ///
-    /// 존재하지 않거나 숫자 0인 관리 프로필은 선택할 수 없습니다.
+    /// Cannot select a management profile if the ID is zero or does not exist.
     pub fn select(&mut self, id: UsageProfileId) -> Result<(), ProfileValidationError> {
         if !self.contains(id) {
             return Err(ProfileValidationError::InvalidId);
@@ -160,9 +163,9 @@ impl UsageProfileCatalog {
         Ok(())
     }
 
-    /// 관리 프로필을 삭제합니다.
+    /// Deletes a management profile.
     ///
-    /// 삭제 대상이 선택되어 있으면 선택 상태는 시스템 프로필로 안전하게 되돌아갑니다.
+    /// If the target profile is selected, the selection state safely reverts to the system profile.
     pub fn remove(&mut self, id: UsageProfileId) -> Result<(), ProfileValidationError> {
         let UsageProfileId::Managed(sequence) = id else {
             return Err(ProfileValidationError::SystemProfileImmutable);
@@ -177,25 +180,25 @@ impl UsageProfileCatalog {
         Ok(())
     }
 
-    /// 저장된 관리 프로필을 생성 순서대로 반환합니다.
+    /// Returns the managed usage profiles in the order they were created.
     pub fn managed(&self) -> &[ManagedUsageProfile] {
         &self.managed
     }
 
-    /// 사용자가 지정한 시스템 프로필 표시 이름을 반환합니다.
+    /// Returns the display name of the system profile specified by the user.
     ///
-    /// 이름이 없는 기존 설정과 기본 카탈로그에서는 `None`을 반환합니다. 이 경우 호출자는
-    /// 지역화된 기본 이름을 표시해야 합니다.
+    /// Returns `None` if the name is missing from an existing configuration or the default catalog;
+    /// in this case, the caller must display a localized default name.
     pub fn system_label(&self) -> Option<&str> {
         self.system_label.as_deref()
     }
 
-    /// 현재 사용량 표시 대상으로 선택된 프로필을 반환합니다.
+    /// Returns the currently selected profile ID.
     pub fn selected(&self) -> UsageProfileId {
         self.selected
     }
 
-    /// 프로필 식별자가 현재 카탈로그에서 유효한지 반환합니다.
+    /// Returns `true` if the profile ID is valid within the current catalog.
     pub(crate) fn contains(&self, id: UsageProfileId) -> bool {
         match id {
             UsageProfileId::System => true,
@@ -203,7 +206,7 @@ impl UsageProfileCatalog {
         }
     }
 
-    /// 다음 add가 사용할 수 있는 관리 프로필 식별자를 반환합니다.
+    /// Returns a unique identifier for a managed profile that can be used by the `add` function.
     pub(crate) fn next_managed_id(&self) -> Option<UsageProfileId> {
         (self.next_sequence != 0).then_some(UsageProfileId::Managed(self.next_sequence))
     }
@@ -237,25 +240,29 @@ impl UsageProfileCatalog {
     }
 }
 
-/// 프로필 이름 또는 프로필 식별자가 도메인 규칙을 위반했을 때의 안전한 분류입니다.
+/// A safe classification for a profile error when the profile name or profile ID violates domain
+/// rules.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileValidationError {
-    /// 비어 있거나 경로에 사용할 수 없는 프로필 이름입니다.
+    /// Indicates that the profile name is empty or uses an invalid profile name in the path.
     InvalidLabel,
-    /// 다른 프로필과 대소문자를 구분하지 않고 같은 이름입니다.
+    /// Indicates that the profile name is the same but with different capitalization, unlike other
+    /// profiles.
     DuplicateLabel,
-    /// 시스템 프로필을 포함한 최대 프로필 수를 초과했습니다.
+    /// Exceeds the maximum number of profiles allowed, including system profiles.
     TooManyProfiles,
-    /// 존재하지 않거나 안전하지 않은 관리 프로필 식별자입니다.
+    /// Represents an invalid or unsafe managed profile identifier.
     InvalidId,
-    /// 삭제할 수 없는 시스템 프로필을 삭제하려 했습니다.
+    /// Attempts to delete an immutable system profile.
     SystemProfileImmutable,
 }
 
-/// 사용자 입력 프로필 이름을 저장 가능한 표시 이름으로 검증하고 공백을 제거합니다.
+/// Validates the user-provided profile label, converting it to a display name and removing
+/// whitespace.
 ///
-/// 앞뒤 공백을 제거한 결과가 1~40개의 유니코드 스칼라 값이어야 하며, 제어 문자와 경로 구분자는
-/// 허용하지 않습니다. `.`과 `..` 전체 일치는 거부하지만 표시 이름 안의 마침표는 허용합니다.
+/// Specifies the format requirements for the normalized profile label: a Unicode scalar value of 1
+/// to 40 characters, without control characters or path separators. `.` and `..` full matches are
+/// rejected, but a period within the display name is allowed.
 pub fn normalize_profile_label(label: &str) -> Result<String, ProfileValidationError> {
     let normalized = label.trim();
     if label.chars().any(char::is_control)
@@ -271,16 +278,16 @@ pub fn normalize_profile_label(label: &str) -> Result<String, ProfileValidationE
     Ok(normalized.to_owned())
 }
 
-/// 관리 프로필별 Codex 홈 디렉터리를 고정된 경로 구성 요소로 파생합니다.
+/// Derives the fixed configuration path for the UsageProfileRoot directory for a managed profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageProfileRoot {
     base: PathBuf,
 }
 
-/// 특정 사용량 프로필로 Codex 자식 프로세스를 실행하기 위한 격리된 컨텍스트입니다.
+/// Provides an isolated context for running Codex child processes for a specific usage profile.
 ///
-/// 관리 프로필의 실제 경로는 디버그 출력에 포함되지 않으며, 신뢰된 `UsageProfileRoot`에서만
-/// 파생됩니다. 시스템 프로필은 현재 프로세스의 Codex 환경을 그대로 사용합니다.
+/// The actual path of a profile is not included in debug output and is derived only from a trusted
+/// `UsageProfileRoot` . System profiles use the Codex environment of the current process directly.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ProfileExecutionContext {
     id: UsageProfileId,
@@ -289,9 +296,10 @@ pub struct ProfileExecutionContext {
 }
 
 impl ProfileExecutionContext {
-    /// 현재 사용자 계정의 기본 Codex 환경을 사용하는 시스템 컨텍스트를 생성합니다.
+    /// Generates a system context using the default Codex environment for the current user account.
     ///
-    /// 반환된 컨텍스트는 자식 프로세스에 환경 변수나 자격 증명 저장소 설정을 추가하지 않습니다.
+    /// The returned context does not add any environment variables or credential store settings to
+    /// child processes.
     pub fn system() -> Self {
         Self {
             id: UsageProfileId::System,
@@ -300,10 +308,11 @@ impl ProfileExecutionContext {
         }
     }
 
-    /// 관리 프로필 전용 Codex 환경을 사용하는 실행 컨텍스트를 생성합니다.
+    /// Creates an execution context using the managed Codex environment for a specific managed
+    /// profile.
     ///
-    /// `root`와 `id`로부터 격리 경로를 내부에서 파생합니다. 시스템 프로필이나 유효하지 않은 관리
-    /// 식별자는 거부하며, 호출자가 임의 경로를 주입할 수 없습니다.
+    /// Derives the isolated path from `root` and `id` . Rejects system profiles or invalid managed
+    /// identifiers, and prevents the caller from injecting arbitrary paths.
     pub fn managed(
         root: &UsageProfileRoot,
         id: UsageProfileId,
@@ -315,7 +324,7 @@ impl ProfileExecutionContext {
         })
     }
 
-    /// 이 컨텍스트가 나타내는 안정적인 프로필 식별자를 반환합니다.
+    /// Returns the stable profile identifier represented by this context.
     pub fn id(&self) -> UsageProfileId {
         self.id
     }
@@ -340,23 +349,24 @@ impl fmt::Debug for ProfileExecutionContext {
 }
 
 impl UsageProfileRoot {
-    /// 애플리케이션 데이터 루트를 사용해 프로필 경로 파생기를 생성합니다.
+    /// Creates a profile path derivation generator using the application data root.
     pub fn new(base: PathBuf) -> Self {
         Self { base }
     }
 
-    /// 지정한 관리 프로필의 격리 Codex 홈 경로를 반환합니다.
+    /// Returns the isolated Codex home path for a specified managed profile.
     ///
-    /// 시스템 프로필과 숫자 0은 외부 경로를 만들 수 없도록 거부하며, 사용자 입력은 경로에 직접
-    /// 포함하지 않습니다.
+    /// Rejects system profiles and the number 0, preventing the creation of external paths. User
+    /// input is not included directly in the path.
     pub fn codex_home(&self, id: UsageProfileId) -> Result<PathBuf, ProfileValidationError> {
         Ok(self.managed_directory(id)?.join("codex-home"))
     }
 
-    /// 관리 프로필 하나를 소유하는 앱 전용 디렉터리를 숫자 식별자에서 파생합니다.
+    /// Derives the app-exclusive directory from a numeric identifier for a managed profile.
     ///
-    /// 파일 시스템 트랜잭션 내부에서만 사용하며 시스템 프로필과 숫자 0은 거부합니다. 반환 경로는
-    /// 프로필 전체를 같은 볼륨에서 격리 이동하기 위한 경계이고 사용자 입력을 포함하지 않습니다.
+    /// Used only within a file system transaction, rejects system profiles and the number 0. The
+    /// returned path is a boundary for isolating the entire profile within the same volume and does
+    /// not include user input.
     pub(crate) fn managed_directory(
         &self,
         id: UsageProfileId,
@@ -374,7 +384,7 @@ impl UsageProfileRoot {
             .join(format!("profile-{sequence:04}")))
     }
 
-    /// 프로필 경로의 기준 애플리케이션 데이터 디렉터리를 반환합니다.
+    /// Returns the base application data directory for the profile path.
     pub fn base(&self) -> &Path {
         &self.base
     }

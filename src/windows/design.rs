@@ -155,29 +155,30 @@ mod tests {
 }
 use crate::windows::ProfileUsageStatus;
 
-/// 대화 상자의 밝기 테마입니다.
+/// Dialog brightness theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialogTheme {
-    /// 밝은 Windows 표면에 맞춘 테마입니다.
+    /// Theme for bright Windows surfaces.
     Light,
-    /// 어두운 Windows 표면에 맞춘 테마입니다.
+    /// Theme for dark Windows surfaces.
     Dark,
 }
 
-/// Win32 `COLORREF` 순서(BB-GG-RR)와 불투명도를 함께 보관하는 대화 상자 색상 토큰입니다.
+/// Win32 `COLORREF` order (BB-GG-RR) and opacity together, storing the dialog color token.
 ///
-/// 반투명 토큰은 `colorref`를 기본 색으로, `opacity`를 0부터 255까지의 알파 값으로
-/// 전달합니다. 실제 합성은 그리기 계층에서 현재 표면과 함께 수행해야 합니다.
+/// The transparent token passes `colorref` as the base color and `opacity` from 0 to 255 as the
+/// alpha value. The actual composition must be performed in the drawing layer with the current
+/// surface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogColor {
-    /// Win32 GDI에 전달할 BB-GG-RR 순서의 색상 값입니다.
+    /// Color value in BB-GG-RR order to pass to the Win32 GDI.
     pub colorref: u32,
-    /// 기본 색상을 표면에 합성할 때 사용할 0부터 255까지의 불투명도입니다.
+    /// The base color is the opacity from 0 to 255 to be combined with the surface.
     pub opacity: u8,
 }
 
 impl DialogColor {
-    /// 완전히 불투명한 Win32 색상 토큰을 만듭니다.
+    /// Creates a fully opaque Win32 color token.
     pub const fn opaque(colorref: u32) -> Self {
         Self {
             colorref,
@@ -185,54 +186,55 @@ impl DialogColor {
         }
     }
 
-    /// 지정한 불투명도의 Win32 색상 토큰을 만듭니다.
+    /// Creates a Win32 color token with the specified opacity.
     pub const fn translucent(colorref: u32, opacity: u8) -> Self {
         Self { colorref, opacity }
     }
 }
 
-/// 대화 상자 렌더링에 공통으로 사용하는 색상 토큰 모음입니다.
+/// A collection of color tokens commonly used for dialog rendering.
 ///
-/// 모든 색상은 Win32 `COLORREF` 바이트 순서이며, 반투명 토큰의 실제 합성은 호출자가
-/// 현재 표면에 대해 수행합니다.
+/// All colors are Win32 `COLORREF` bytes in little-endian order, and the actual combination of
+/// translucent tokens is performed by the caller for the current surface.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogPalette {
-    /// 창의 기본 배경색입니다.
+    /// The default background color of the window.
     pub background: DialogColor,
-    /// 일반 콘텐츠 표면색입니다.
+    /// The default content surface color.
     pub surface: DialogColor,
-    /// 선택 행 등 한 단계 올라온 표면색입니다.
+    /// The surface color for elements one level above, such as the selection bar.
     pub elevated_surface: DialogColor,
-    /// 표준 테두리색입니다.
+    /// The standard border color.
     pub border: DialogColor,
-    /// 지면 내부의 장식용 구분선 색입니다. 제어 경계나 포커스에는 사용하지 않습니다.
+    /// The color of the decorative separator inside the surface. It is not used for control
+    /// boundaries or focus.
     pub subtle_border: DialogColor,
-    /// 기본 텍스트색입니다.
+    /// The default text color.
     pub text: DialogColor,
-    /// 강조색 기본 작업 버튼 위에 사용하는 고대비 텍스트색입니다.
+    /// The high-contrast text color used on the primary action button above.
     pub primary_text: DialogColor,
-    /// 보조 텍스트색입니다.
+    /// The secondary text color.
     pub secondary_text: DialogColor,
-    /// 비활성 또는 보조 정보 텍스트색입니다.
+    /// The muted text color for inactive or auxiliary information.
     pub muted_text: DialogColor,
-    /// 진행 표시줄의 배경 트랙색입니다.
+    /// The background track color for the progress bar.
     pub progress_track: DialogColor,
-    /// 호버 표면 오버레이색입니다.
+    /// The hover surface overlay color.
     pub hover: DialogColor,
-    /// 눌린 표면 오버레이색입니다.
+    /// The pressed surface overlay color.
     pub pressed: DialogColor,
-    /// 키보드 포커스 테두리색입니다.
+    /// The focus border color for the keyboard.
     pub focus: DialogColor,
-    /// 정상 사용량의 의미 색상입니다.
+    /// The color representing normal usage.
     pub healthy: DialogColor,
-    /// 주의 사용량의 의미 색상입니다.
+    /// The color representing warning usage.
     pub warning: DialogColor,
-    /// 위험 사용량의 의미 색상입니다.
+    /// The color representing critical usage.
     pub critical: DialogColor,
 }
 
 impl DialogPalette {
-    /// 지정한 테마의 디자인 시스템 색상 토큰을 반환합니다.
+    /// Returns a color token for the design system color of the specified theme.
     pub const fn for_theme(theme: DialogTheme) -> Self {
         match theme {
             DialogTheme::Light => Self {
@@ -274,7 +276,7 @@ impl DialogPalette {
         }
     }
 
-    /// 프로필 사용량 상태에 대응하는 불투명한 Win32 색상 값을 반환합니다.
+    /// Returns a translucent Win32 color value corresponding to the profile usage status.
     pub const fn status(self, status: ProfileUsageStatus) -> u32 {
         match status {
             ProfileUsageStatus::Healthy => self.healthy.colorref,
@@ -284,38 +286,39 @@ impl DialogPalette {
     }
 }
 
-/// 대화 상자 외곽의 논리 픽셀 여백입니다.
+/// The logical pixel padding outside the dialog.
 pub const OUTER_PADDING: i32 = 16;
-/// 이름·이메일·상태·한도와 진행 표시를 담는 프로필 목록 행의 논리 픽셀 높이입니다.
+/// The logical pixel height of a profile row containing name, email, status, and limit indicators.
 pub const ROW_HEIGHT: i32 = 94;
-/// 버튼과 편집 컨트롤의 최소 논리 픽셀 높이입니다.
+/// The minimum logical pixel height for buttons and control elements.
 pub const CONTROL_HEIGHT: i32 = 32;
-/// 선택된 프로필을 표시하는 논리 픽셀 가장자리 두께입니다.
+/// The logical pixel edge thickness for displaying the selected profile.
 pub const SELECTION_EDGE: i32 = 3;
-/// 목록 행에 표시할 진행 표시줄의 논리 픽셀 높이입니다.
+/// The logical pixel height for the progress bar displayed in the profile row.
 pub const PROGRESS_HEIGHT: i32 = 3;
-/// 밀집한 컨트롤 사이의 논리 픽셀 간격입니다.
+/// The logical pixel spacing between adjacent controls.
 pub const GAP_6: i32 = 6;
-/// 같은 행의 컨트롤 사이의 논리 픽셀 간격입니다.
+/// The logical pixel spacing between controls in the same row.
 pub const GAP_8: i32 = 8;
-/// 섹션 사이의 논리 픽셀 간격입니다.
+/// The logical pixel spacing between sections.
 pub const GAP_12: i32 = 12;
 
 const LABEL_HEIGHT: i32 = 18;
 const PROFILE_LIST_ROWS: i32 = 3;
 
-/// 논리 크기를 지정 DPI의 물리 픽셀 크기로 반올림해 변환합니다.
+/// Scales the logical size to the physical pixel size based on the specified DPI.
 ///
-/// DPI가 96보다 작으면 96으로 처리해 비정상적인 축소를 방지합니다.
+/// If the DPI is less than 96, it handles it as 96 to prevent abnormal scaling.
 pub const fn scale_logical(value: i32, dpi: u32) -> i32 {
     let dpi = at_least_96_dpi(dpi);
     ((value as i64 * dpi as i64 + 48) / 96) as i32
 }
 
-/// 측정한 버튼 문자열 폭을 단일 행 버튼의 물리 픽셀 폭으로 변환합니다.
+/// Converts the measured button string width to the physical pixel width of a single-row button.
 ///
-/// `measured_text_width`는 현재 DPI와 대화 상자 글꼴로 측정한 값이어야 하며, 반환값은
-/// 텍스트 양쪽 여백과 최소 폭을 보장합니다. 텍스트는 이 함수에서 절단하지 않습니다.
+/// `measured_text_width` must be the width measured at the current DPI and the dialog box font, and
+/// the return value ensures sufficient text padding and minimum width. The text is not truncated in
+/// this function.
 pub const fn button_width(measured_text_width: i32, dpi: u32) -> i32 {
     let padded = measured_text_width + scale_logical(24, dpi);
     if padded > scale_logical(72, dpi) {
@@ -325,24 +328,24 @@ pub const fn button_width(measured_text_width: i32, dpi: u32) -> i32 {
     }
 }
 
-/// 물리 픽셀 좌표로 표현한 왼쪽·위·오른쪽·아래 사각형입니다.
+/// A rectangular box represented by physical pixel coordinates.
 ///
-/// 이름은 논리 레이아웃에서 유래했지만, 레이아웃 함수가 반환하는 좌표는 모두 입력 DPI에
-/// 맞춰 변환된 물리 픽셀입니다.
+/// The name originates from the logical layout, but the coordinates returned by the layout function
+/// are all converted to physical pixels according to the input DPI.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LogicalRect {
-    /// 왼쪽 물리 픽셀 좌표입니다.
+    /// The left physical pixel coordinate.
     pub left: i32,
-    /// 위쪽 물리 픽셀 좌표입니다.
+    /// The top physical pixel coordinate.
     pub top: i32,
-    /// 오른쪽 물리 픽셀 좌표(배타적)입니다.
+    /// The right physical pixel coordinate (exclusive).
     pub right: i32,
-    /// 아래쪽 물리 픽셀 좌표(배타적)입니다.
+    /// The bottom physical pixel coordinate (exclusive).
     pub bottom: i32,
 }
 
 impl LogicalRect {
-    /// 두 모서리 좌표로 사각형을 만듭니다.
+    /// Creates a rectangle from the two corner coordinates.
     pub const fn new(left: i32, top: i32, right: i32, bottom: i32) -> Self {
         Self {
             left,
@@ -352,17 +355,17 @@ impl LogicalRect {
         }
     }
 
-    /// 사각형의 물리 픽셀 폭을 반환합니다.
+    /// Returns the physical pixel width of the rectangle.
     pub const fn width(self) -> i32 {
         self.right - self.left
     }
 
-    /// 사각형의 물리 픽셀 높이를 반환합니다.
+    /// Returns the physical pixel height of the rectangle.
     pub const fn height(self) -> i32 {
         self.bottom - self.top
     }
 
-    /// 이 사각형이 `container`의 물리 픽셀 경계를 벗어나지 않는지 반환합니다.
+    /// Returns whether this rectangle is within the physical pixel boundary of the `container` .
     pub const fn is_inside(self, container: Self) -> bool {
         self.left >= container.left
             && self.top >= container.top
@@ -372,7 +375,8 @@ impl LogicalRect {
             && self.height() >= 0
     }
 
-    /// 두 사각형의 내부가 겹치는지 반환합니다. 모서리만 맞닿으면 겹치지 않습니다.
+    /// Returns whether the interiors of the two rectangles intersect. A touch of edges does not
+    /// count as an intersection.
     pub const fn intersects(self, other: Self) -> bool {
         self.left < other.right
             && self.right > other.left
@@ -381,28 +385,30 @@ impl LogicalRect {
     }
 }
 
-/// 순수 대화 상자 레이아웃 계산에 필요한 입력값입니다.
+/// Input values required for the pure dialog box layout calculation.
 ///
-/// `client_width`는 외곽 여백을 포함한 96 DPI 기준 전체 논리 클라이언트 폭이고,
-/// `action_text_widths`는 현재 DPI와 글꼴로 측정한 네 관리자 버튼의 문자열 폭입니다.
-/// `rtl`은 아랍어처럼 오른쪽에서 왼쪽으로 배치해야 하는 로캘을 호출자가 명시하는 값입니다.
+/// `client_width` is the total logical client width in 96 DPI, including the outer padding, and
+/// `action_text_widths` is the string width of the four manager buttons measured at the current DPI
+/// and font. `rtl` is a value explicitly set by the caller to indicate whether to arrange in an RTL
+/// locale (e.g., Arabic).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialogLayoutInput {
-    /// 외곽 여백을 포함한 요청 대화 상자 클라이언트 논리 폭입니다.
+    /// The width of the request dialog client logic, including outer padding.
     pub client_width: i32,
-    /// 현재 창 DPI입니다.
+    /// The current window DPI.
     pub dpi: u32,
-    /// 오른쪽에서 왼쪽으로 배치할지 여부입니다.
+    /// Indicates whether to arrange from right to left.
     pub rtl: bool,
-    /// Rename, Login, Logout, Delete 순서의 측정된 물리 픽셀 문자열 폭입니다.
+    /// The measured physical pixel string width of the actions Rename, Login, Logout, Delete in
+    /// order.
     pub action_text_widths: [i32; 4],
 }
 
 impl DialogLayoutInput {
-    /// 측정된 관리자 버튼 폭과 방향을 포함한 레이아웃 입력을 만듭니다.
+    /// Creates a layout input including the measured manager button width and direction.
     ///
-    /// 음수 폭은 허용하지 않으므로 0으로 보정합니다. 반환 레이아웃은 최소 버튼 폭과 최대
-    /// 두 액션 행을 보장하기 위해 필요한 경우에만 요청 폭보다 넓어질 수 있습니다.
+    /// Corrects the negative width to 0. The returned layout may be wider than the requested width
+    /// to ensure the minimum button width and the necessary number of action rows.
     pub const fn new(client_width: i32, dpi: u32, rtl: bool, action_text_widths: [i32; 4]) -> Self {
         Self {
             client_width: non_negative(client_width),
@@ -434,58 +440,59 @@ const fn non_negative(value: i32) -> i32 {
     }
 }
 
-/// 프로필 관리자 대화 상자가 그릴 물리 픽셀 사각형 모음입니다.
+/// The collection of physical pixel rectangles that the ProfileManager dialog will draw.
 ///
-/// `action_buttons`는 Rename, Login, Logout, Delete 순서를 유지합니다. 버튼 문자열은
-/// 항상 한 줄이며, 한 행에 맞지 않으면 버튼 단위로만 두 번째 행으로 이동합니다.
+/// The `action_buttons` maintain the order Rename, Login, Logout, Delete. The button strings are
+/// always on a single line, and if a row is full, the buttons are moved to the second row only.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProfileManagerLayout {
-    /// 최종 클라이언트 물리 픽셀 경계입니다.
+    /// The final client physical pixel boundary.
     pub client: LogicalRect,
-    /// 외곽 여백을 제외한 콘텐츠 물리 픽셀 경계입니다.
+    /// The physical pixel boundary excluding outer padding.
     pub content: LogicalRect,
-    /// 프로필 목록 물리 픽셀 경계입니다.
+    /// The physical pixel boundary of the profile list.
     pub list: LogicalRect,
-    /// 선택 상태를 그릴 목록의 시작 또는 끝 가장자리 사각형입니다.
+    /// The starting or ending edge rectangle to draw the selection state.
     pub selection_edge: LogicalRect,
-    /// 목록 바로 아래의 프로필 추가 컨트롤 물리 픽셀 경계입니다.
+    /// The physical pixel boundary of the control for adding a profile below the list.
     pub add_control: LogicalRect,
-    /// 프로필 이름 라벨의 물리 픽셀 경계입니다.
+    /// The physical pixel boundary of the profile name label.
     pub name_label: LogicalRect,
-    /// 프로필 이름 편집 컨트롤의 물리 픽셀 경계입니다.
+    /// The physical pixel boundary of the profile name edit control.
     pub name_edit: LogicalRect,
-    /// Rename, Login, Logout, Delete 버튼의 물리 픽셀 경계입니다.
+    /// The physical pixel boundaries of the Rename, Login, Logout, Delete buttons.
     pub action_buttons: [LogicalRect; 4],
-    /// 버튼을 수용하는 액션 행 수이며 1 또는 2입니다.
+    /// The number of action rows that accept the buttons, which is 1 or 2.
     pub action_rows: u8,
 }
 
-/// 프로필 추가 대화 상자가 그릴 물리 픽셀 사각형 모음입니다.
+/// The collection of physical pixel rectangles that the AddProfile dialog will draw.
 ///
-/// `action_buttons`는 Add, Cancel 순서이며, 문자열을 자르지 않기 위해 필요한 경우
-/// 버튼 전체만 두 번째 행으로 이동합니다.
+/// The `action_buttons` are Add, Cancel in order, and if necessary, the entire button is moved to
+/// the second row to avoid cutting the string.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddProfileLayout {
-    /// 최종 클라이언트 물리 픽셀 경계입니다.
+    /// The final client physical pixel boundary.
     pub client: LogicalRect,
-    /// 외곽 여백을 제외한 콘텐츠 물리 픽셀 경계입니다.
+    /// The physical pixel boundary excluding outer padding.
     pub content: LogicalRect,
-    /// 프로필 이름 라벨의 물리 픽셀 경계입니다.
+    /// The physical pixel boundary of the profile name label.
     pub name_label: LogicalRect,
-    /// 프로필 이름 편집 컨트롤의 물리 픽셀 경계입니다.
+    /// The physical pixel boundary of the profile name edit control.
     pub name_edit: LogicalRect,
-    /// Add, Cancel 버튼의 물리 픽셀 경계입니다.
+    /// The physical pixel boundaries of the Add, Cancel buttons.
     pub action_buttons: [LogicalRect; 2],
-    /// 버튼을 수용하는 액션 행 수이며 1 또는 2입니다.
+    /// The number of actions supported by the button, and it is 1 or 2.
     pub action_rows: u8,
 }
 
-/// 프로필 관리자 대화 상자의 순수·결정적 물리 픽셀 레이아웃을 계산합니다.
+/// Calculates the pure, deterministic physical pixel layout of the profile manager dialog.
 ///
-/// 입력은 논리 클라이언트 폭, DPI, RTL 여부, 현재 글꼴로 측정한 액션 문자열 폭입니다.
-/// 반환된 사각형은 물리 픽셀 좌표이고 모두 `client` 안에 있습니다. RTL이면 선택 막대와
-/// 액션 정렬을 좌우 반전하며, 액션 문자열은 절단하거나 줄바꿈하지 않고 최대 두 행의 버튼
-/// 단위 대체 배치만 사용합니다.
+/// The input is the logical client width, DPI, whether it is RTL, and the measured width of the
+/// action string based on the current font. The returned rectangle is a physical pixel coordinate
+/// and is within `client` . If RTL, it reverses the action alignment and left/right, and uses only
+/// a maximum of two rows of button unit replacements for the action string, without cutting or
+/// wrapping the text.
 pub fn profile_manager_layout(input: DialogLayoutInput) -> ProfileManagerLayout {
     let scale = |value| scale_logical(value, input.dpi);
     let padding = scale(OUTER_PADDING);
@@ -576,11 +583,12 @@ pub fn profile_manager_layout(input: DialogLayoutInput) -> ProfileManagerLayout 
     }
 }
 
-/// 프로필 추가 대화 상자의 순수·결정적 물리 픽셀 레이아웃을 계산합니다.
+/// Calculates the pure, deterministic physical pixel layout of the profile addition dialog.
 ///
-/// `action_text_widths`의 앞 두 값은 각각 Add와 Cancel의 현재 글꼴 측정 폭입니다. 반환된
-/// 사각형은 물리 픽셀 좌표이며, RTL에서 액션의 시작·끝 정렬을 반전하고 텍스트를 자르지
-/// 않으며 최대 두 행의 버튼 단위 대체 배치만 사용합니다.
+/// The first two values of `action_text_widths` are the current font-measured widths of Add and
+/// Cancel, respectively. The returned rectangle is a physical pixel coordinate, and in RTL, it
+/// reverses the start/end alignment of the action, does not cut the text, and uses only a maximum
+/// of two rows of button unit replacements.
 pub fn add_profile_layout(input: DialogLayoutInput) -> AddProfileLayout {
     let scale = |value| scale_logical(value, input.dpi);
     let padding = scale(OUTER_PADDING);

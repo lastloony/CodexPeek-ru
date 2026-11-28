@@ -728,11 +728,12 @@ unsafe fn dispatch_action(state_pointer: *mut NativeState<'_>, action: UiAction)
     update_tooltips(state_pointer);
 }
 
-/// 현재 UI 복사본으로 프로필 관리 창을 열고 검증된 결과만 백엔드에 전달합니다.
+/// Opens the profile management window with the current UI copy and passes through only verified
+/// results.
 ///
-/// 대화상자 자체는 파일·설정·Codex 작업을 수행하지 않습니다. `UiBackend`는 반환된 타입 지정
-/// 의도를 받아 장시간 작업을 워커에 예약해야 하며, 오류 문구에는 OS 코드나 프로필 식별 정보를
-/// 포함하지 않습니다.
+/// Opens the profile dialog with the current UI copy and passes through only verified results.
+/// `UiBackend` must reserve long-running tasks for the worker, and error messages should not
+/// include OS codes or profile identifiers.
 unsafe fn open_profile_dialog(state_pointer: *mut NativeState<'_>) {
     let settings = (*state_pointer).backend.settings();
     (*state_pointer).settings = settings;
@@ -758,7 +759,7 @@ unsafe fn open_profile_dialog(state_pointer: *mut NativeState<'_>) {
     }
 }
 
-/// 네이티브 UI가 프로필 메시지와 일반 애플리케이션 메시지를 서로 다른 경계로 표시합니다.
+/// Defines the `NativeMessagePresenter` trait.
 trait NativeMessagePresenter {
     fn present_profile(
         &mut self,
@@ -794,11 +795,12 @@ enum UpdateChoice {
     SkipVersion,
 }
 
-/// 동기 메시지 상자의 표준 버튼을 러시아어 UI 선택에 맞춥니다.
+/// Maps the standard Russian UI button options to the message box for the Russian UI selection.
 ///
 /// # Safety
 ///
-/// 유효한 소유 창 또는 `None`과 호출 동안 유효한 NUL 종료 문자열을 전달해야 합니다.
+/// Pass a valid owner window or `None` , and NUL-terminated strings that remain valid for the
+/// duration of the call.
 pub(crate) unsafe fn localized_message_box(
     owner: Option<HWND>,
     message: PCWSTR,
@@ -825,11 +827,12 @@ pub(crate) unsafe fn localized_message_box(
     result
 }
 
-/// 표준 대화상자의 활성화 시 정확히 한 번 현재 스레드의 버튼 문구를 바꿉니다.
+/// Activates the standard dialog box by replacing the button text of the current thread exactly
+/// once.
 ///
 /// # Safety
 ///
-/// Windows가 CBT 훅 계약에 따라 호출해야 합니다.
+/// Windows must call this function according to the CBT hook contract.
 unsafe extern "system" fn localize_message_box_buttons(
     code: i32,
     wparam: WPARAM,
@@ -867,8 +870,8 @@ impl NativeMessagePresenter for WindowsNativeMessagePresenter {
         title: &str,
         style: MESSAGEBOX_STYLE,
     ) -> io::Result<MESSAGEBOX_RESULT> {
-        // SAFETY: 네이티브 UI 호출자는 기존과 동일한 owner 수명 계약을 지키며, 공통 경계가
-        // 문자열을 소유 UTF-16 버퍼로 복사한 뒤 동기적으로 표시합니다.
+        // SAFETY: Native UI callers follow the same owner lifetime contract. The shared entry point
+        // copies the strings into owned UTF-16 buffers and displays the dialog synchronously.
         unsafe { show_profile_message(route, owner, message, title, style, self.0) }
     }
 
@@ -882,8 +885,8 @@ impl NativeMessagePresenter for WindowsNativeMessagePresenter {
         let title: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
         let message: Vec<u16> = message.encode_utf16().chain(Some(0)).collect();
         let owner = (owner != HWND::default()).then_some(owner);
-        // SAFETY: 두 버퍼는 NUL 종료되어 있고 동기 `MessageBoxW` 호출이 반환될 때까지 살아
-        // 있습니다. 유효한 숨은 소유 창을 전달해 대화상자가 트레이 앱과 함께 표시됩니다.
+        // SAFETY: Both NUL-terminated buffers remain live until the synchronous `MessageBoxW` call
+        // returns. The valid hidden owner window keeps the dialog associated with the tray app.
         let result = unsafe {
             localized_message_box(
                 owner,
@@ -963,7 +966,8 @@ unsafe fn show_profile_dialog_error(owner: HWND, language: crate::Language) {
     show_profile_dialog_error_with_presenter(owner, language, &mut presenter);
 }
 
-/// 사용량 소진 예측 기록 삭제를 owner 창에 연결한 확인 대화상자로 표시합니다.
+/// Displays the usage depletion prediction record deletion in a confirmation dialog associated with
+/// the owner window.
 unsafe fn confirm_usage_forecast_clear_owned(
     owner: HWND,
     language: crate::Language,
@@ -972,7 +976,8 @@ unsafe fn confirm_usage_forecast_clear_owned(
     confirm_usage_forecast_clear_with_presenter(owner, language, &mut presenter)
 }
 
-/// 사용량 소진 예측 기록 삭제 확인 문구를 일반 애플리케이션 메시지 경계로 전달합니다.
+/// Passes the usage depletion prediction record deletion message string to the general application
+/// message boundary as a message presenter.
 fn confirm_usage_forecast_clear_with_presenter<P: NativeMessagePresenter>(
     owner: HWND,
     language: crate::Language,
@@ -987,7 +992,7 @@ fn confirm_usage_forecast_clear_with_presenter<P: NativeMessagePresenter>(
     Ok(result == IDYES)
 }
 
-/// 네이티브 프로필 작업 오류를 프로필 전용 가운데 배치 경계로 전달합니다.
+/// Passes native profile operation error to the profile-specific central placement boundary.
 fn show_profile_dialog_error_with_presenter<P: NativeMessagePresenter>(
     owner: HWND,
     language: crate::Language,
@@ -1005,10 +1010,10 @@ fn show_profile_dialog_error_with_presenter<P: NativeMessagePresenter>(
     );
 }
 
-/// 트레이 아이콘 삭제가 끝난 뒤에만 owner 창을 파괴하도록 비동기 종료를 시작합니다.
+/// Starts an asynchronous exit if the tray icon has been deleted, initiating the exit cleanup.
 ///
-/// 셸 호출은 워커에서 계속 수행되므로 UI 스레드는 대기하지 않습니다. 트레이가 없으면 즉시
-/// 메시지 루프를 종료합니다.
+/// The shell call continues to be performed by the worker, so the UI thread does not wait. If the
+/// tray is not present, the message loop is immediately terminated.
 unsafe fn begin_exit(state_pointer: *mut NativeState<'_>) {
     if (*state_pointer).shutting_down {
         return;
@@ -1023,7 +1028,8 @@ unsafe fn begin_exit(state_pointer: *mut NativeState<'_>) {
     }
 }
 
-/// 트레이 워커가 아이콘을 삭제했거나 비정상 종료했으면 종료 정리를 진행할 수 있는지 반환합니다.
+/// Returns whether the tray worker has deleted the icon or terminated abnormally, allowing the exit
+/// cleanup to proceed.
 unsafe fn tray_shutdown_complete(state_pointer: *mut NativeState<'_>) -> bool {
     let Some(receiver) = (*state_pointer).tray_shutdown.as_ref() else {
         return true;
@@ -1039,7 +1045,7 @@ unsafe fn create_detached_widget(state_pointer: *mut NativeState<'_>) -> io::Res
         let state = &*state_pointer;
         (state.owner, state.instance)
     };
-    // 분리 위젯은 프로필 헤더와 기존 48px 본문을 함께 표시합니다.
+    // The split widget displays the profile header and the existing 48px body together.
     let width = logical_to_physical(TASKBAR_WIDTH_LOGICAL, 96);
     let height = logical_to_physical(72, 96);
     let widget_title = localized_window_title((*state_pointer).settings.resolved_language);
@@ -1218,10 +1224,12 @@ unsafe fn handle_tooltip_notification(
     }
 }
 
-/// 커스텀 팝업의 hover 감지는 유지하면서 Windows 기본 툴팁을 화면 밖에 배치합니다.
+/// Detects hover for custom popups while maintaining Windows' default tooltip placement outside the
+/// screen.
 ///
-/// `tooltip`은 현재 `TTN_SHOW`를 보낸 유효한 툴팁 창이어야 합니다. 실패하면 호출자가 커스텀
-/// 팝업을 닫고 기본 툴팁으로 복귀할 수 있도록 운영체제 오류를 반환합니다.
+/// The `tooltip` must be a valid tooltip window that sent the current `TTN_SHOW` message. If it
+/// fails, the caller can close the custom popup and return an OS error to revert to the default
+/// tooltip.
 unsafe fn park_native_tooltip(tooltip: HWND) -> io::Result<()> {
     SetWindowPos(
         tooltip,
@@ -1786,8 +1794,8 @@ fn apply_glass_alpha(
     hover: u8,
     material_rgb: u32,
 ) {
-    // 투명한 기본 재질은 실제 작업표시줄 색과 배경 효과를 그대로 통과시킵니다.
-    // 마우스를 올렸을 때만 매우 옅은 표면을 추가해 클릭 영역을 드러냅니다.
+    // The transparent material passes through the actual taskbar color and background effects. Only
+    // a very faint surface is added when the mouse is hovered over to reveal the click area.
     let radius = logical_to_physical(10, dpi).min(width.min(height) / 2);
     for y in 0..height {
         for x in 0..width {
@@ -2258,11 +2266,12 @@ unsafe fn open_browser_url(url: &str) -> io::Result<()> {
     })
 }
 
-/// 셸 URL 실행 전에 호출 스레드의 COM 아파트를 준비합니다.
+/// Prepares the COM part of the calling thread before executing the shell URL.
 ///
-/// 로그인 URL은 프로필 폴링 워커에서 실행되므로 UI 스레드의 COM 초기화 상태를 기대할 수
-/// 없습니다. 이미 다른 모델로 초기화된 스레드는 `RPC_E_CHANGED_MODE`를 허용하고, 이 함수가
-/// 직접 초기화한 경우에만 반환 시 `CoUninitialize`를 호출합니다.
+/// The login URL is executed by the profile polling worker, so there is no expectation of the COM
+/// initialization state of the UI thread. If the thread is already initialized with another model,
+/// it allows `RPC_E_CHANGED_MODE` , and only returns `CoUninitialize` if it initialized the
+/// function directly.
 fn run_with_shell_com<F, T>(operation: F) -> io::Result<T>
 where
     F: FnOnce() -> io::Result<T>,
@@ -2311,7 +2320,8 @@ pub(super) unsafe fn show_diagnostic_summary(
     show_diagnostic_summary_with_presenter(title, message, &mut presenter)
 }
 
-/// 진단 요약을 프로필 라우팅과 분리된 일반 애플리케이션 메시지 경계로 전달합니다.
+/// Transfers diagnostic summaries to a presenter, separated from general application messages via a
+/// routed boundary.
 fn show_diagnostic_summary_with_presenter<P: NativeMessagePresenter>(
     title: &str,
     message: &str,
@@ -2350,10 +2360,12 @@ unsafe fn show_pending_update_notice_if_ready(state_pointer: *mut NativeState<'_
     );
 }
 
-/// 사용자 업데이트 결과를 소유 창에 표시하고 명시적 확인 뒤에만 릴리스 페이지를 엽니다.
+/// Displays update results in the owning window and only after explicit confirmation, opening the
+/// release page.
 ///
-/// `notice`는 이미 제한된 GitHub 릴리스 응답에서 검증된 값이며, `open_release`는 검증된 URL만
-/// 처리해야 합니다. 네트워크 작업은 수행하지 않고 대화상자 결과와 브라우저 열기 오류만 처리합니다.
+/// The `notice` value is validated from a limited GitHub release response, and `open_release` must
+/// only handle validated URLs. No network operations are performed; only dialog results and browser
+/// open errors are handled.
 fn show_update_notice_with_presenter<P, F>(
     owner: HWND,
     notice: &UpdateCheckNotice,

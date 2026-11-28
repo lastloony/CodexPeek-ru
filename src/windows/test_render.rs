@@ -1,17 +1,18 @@
-//! 실제 GDI 그리기를 메모리 비트맵에서 검증하는 테스트 전용 도우미입니다.
+//! A helper test that performs actual GDI drawing from a memory bitmap.
 
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
     BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, HDC, HGDIOBJ,
 };
 
-/// 메모리 DC에 테스트 데이터를 그리고 선택적으로 BMP를 저장합니다.
+/// Draws test data to a memory DC and optionally saves the BMP.
 ///
-/// `paint`는 유효한 DC를 호출 동안 빌립니다. `CODEX_PEEK_RENDER_DIR`가 있을 때만 그 디렉터리에
-/// `name.bmp`를 쓰며, 테스트 호출자는 실제 사용자 정보가 없는 고정 데이터만 전달해야 합니다.
+/// `paint` borrows a valid DC for the duration of the call. Write `name.bmp` to the directory only
+/// when `CODEX_PEEK_RENDER_DIR` is set. Tests must pass only fixed data with no real user
+/// information.
 pub(crate) fn surface(name: &str, width: i32, height: i32, paint: impl FnOnce(HDC)) {
     assert!(width > 0 && height > 0);
-    // SAFETY: 아래 DC와 비트맵은 이 함수가 소유하며 paint 종료 뒤 선택 해제 후 정리합니다.
+    // SAFETY: This function owns the DC and bitmap. It deselects and releases them after painting.
     unsafe {
         let screen = GetDC(None);
         let dc = CreateCompatibleDC(Some(screen));

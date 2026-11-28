@@ -18,7 +18,8 @@ pub(super) fn local_reset_time(value: SystemTime) -> io::Result<ResetDateTime> {
     let mut utc = SYSTEMTIME::default();
     let mut local = SYSTEMTIME::default();
 
-    // SAFETY: 입력과 출력은 호출이 끝날 때까지 유효한 초기화된 구조체이며 서로 겹치지 않습니다.
+    // SAFETY: The inputs and outputs are initialized, nonoverlapping structures that remain valid
+    // until the call returns.
     unsafe {
         FileTimeToSystemTime(&file_time, &mut utc).map_err(win_error)?;
         SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).map_err(win_error)?;

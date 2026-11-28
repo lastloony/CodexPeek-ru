@@ -5,45 +5,48 @@ use std::{
 
 use crate::{UsageSample, UsageWindow};
 
-/// 사용량 소진 예측에 적용하는 고정 v1 기준을 나타냅니다.
+/// Represents the fixed v1 baseline applied to usage depletion forecasting.
 ///
-/// 폴링 간격만 호출자가 지정할 수 있으며, 표본 수·관측 기간·상승량·최소 속도 기준은 v1에서
-/// 고정됩니다.
+/// The polling interval can only be specified by the caller, while the sample size, observation
+/// period, increase rate, and minimum speed criteria are fixed in v1.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ForecastPolicy {
     refresh_interval: Duration,
 }
 
 impl ForecastPolicy {
-    /// 예측에 필요한 최소 표본 수입니다.
+    /// Represents the minimum number of samples required for forecasting.
     pub const MINIMUM_SAMPLES: usize = 3;
-    /// 예측에 필요한 최소 관측 기간입니다.
+    /// Represents the minimum observation period required for forecasting.
     pub const MINIMUM_OBSERVATION_SPAN: Duration = Duration::from_secs(30 * 60);
-    /// 활동으로 간주하는 최소 총 사용량 상승폭(퍼센트 포인트)입니다.
+    /// Represents the minimum total usage increase rate (percentage points) considered as activity.
     pub const MINIMUM_TOTAL_RISE: f64 = 1.0;
-    /// 반올림 또는 서버 지연으로 평탄화하는 최대 하락폭(퍼센트 포인트)입니다.
+    /// Represents the maximum decrease (percentage points) smoothed by rounding or server delay.
     pub const NOISE_DECREASE: f64 = 1.0;
-    /// 예측을 표시하는 최소 시간당 사용량 상승폭(퍼센트 포인트)입니다.
+    /// Represents the minimum hourly usage increase rate (percentage points) used to display the
+    /// forecast.
     pub const MINIMUM_HOURLY_RATE: f64 = 0.05;
-    /// Theil-Sen 기울기 계산에 사용하는 최대 최근 표본 수입니다.
+    /// Represents the maximum number of samples used in the Theil-Sen slope calculation.
     pub const MAX_SAMPLES: usize = 32;
-    /// 연속 표본이 기울기 중앙값을 지배하지 않도록 사용하는 최소 표본 간격입니다.
+    /// Represents the minimum sample interval used to prevent a single sample from dominating the
+    /// slope median.
     pub const MINIMUM_SLOPE_SPAN: Duration = Duration::from_secs(30 * 60);
 
-    /// 지정한 폴링 간격을 이용해 v1 정책을 생성합니다.
+    /// Generates a ForecastPolicy using the specified polling interval.
     ///
-    /// `refresh_interval`은 마지막 성공 조회의 신선도 한계 계산에만 사용하며, 0초이면
-    /// 최소 10분 신선도 한계가 적용됩니다.
+    /// `refresh_interval` is used only to calculate the freshness limit of the last successful
+    /// forecast. If it is set to 0 seconds, a minimum freshness limit of 10 minutes is applied.
     pub const fn new(refresh_interval: Duration) -> Self {
         Self { refresh_interval }
     }
 
-    /// 지정한 폴링 간격을 이용해 v1 정책을 생성합니다.
+    /// This function generates a v1 policy using the specified polling interval.
     pub const fn with_refresh_interval(refresh_interval: Duration) -> Self {
         Self::new(refresh_interval)
     }
 
-    /// 마지막 성공 조회가 오래되었다고 판정하는 기간을 반환합니다.
+    /// This function returns the duration for which the last successful forecast is considered
+    /// stale.
     pub fn stale_after(self) -> Duration {
         self.refresh_interval
             .checked_mul(2)
@@ -53,151 +56,168 @@ impl ForecastPolicy {
 }
 
 impl Default for ForecastPolicy {
-    /// 기본 5분 폴링 간격으로 v1 정책을 생성합니다.
+    /// This function generates a v1 policy with a default polling interval of 5 minutes.
     fn default() -> Self {
         Self::new(Duration::from_secs(5 * 60))
     }
 }
 
-/// 아직 예측을 만들기에 관측이 부족한 이유를 나타냅니다.
+/// This indicates the reason why a forecast could not be created, due to insufficient observations.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForecastCollectionReason {
-    /// 같은 초기화 구간의 유효 표본이 세 개보다 적습니다.
+    /// The number of valid samples is less than three for the same initialization interval.
     TooFewSamples,
-    /// 표본 수는 충분하지만 첫 표본부터 마지막 표본까지 30분보다 짧습니다.
+    /// The sample count is sufficient, but the observation span from the first sample to the last
+    /// sample is shorter than 30 minutes.
     ObservationSpanTooShort,
 }
 
-/// 표본량·관측 기간·상승량으로만 분류한 예측 품질입니다.
+/// This enum represents the forecast quality, categorized by sample count, observation duration,
+/// and rise.
 ///
-/// 이 값은 통계적 확률 또는 보장 수준이 아닙니다.
+/// This value is not a statistical probability or guaranteed level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForecastQuality {
-    /// 최소 기준만 충족한 예측입니다.
+    /// This represents a forecast that only meets the minimum criteria.
     Low,
-    /// 표본 다섯 개, 한 시간, 2퍼센트 포인트 상승을 충족한 예측입니다.
+    /// This represents a forecast that meets five samples, one hour, and a 2 percentage point rise.
     Medium,
-    /// 표본 여덟 개, 두 시간, 5퍼센트 포인트 상승을 충족한 예측입니다.
+    /// This represents a forecast that meets eight samples, two hours, and a 5 percentage point
+    /// rise.
     High,
 }
 
-/// 다음 초기화까지 한도를 유지할 수 있는 속도와 비교한 소비 속도 단계입니다.
+/// This is the consumption pace level relative to the speed that can maintain the limit until the
+/// next initialization.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConsumptionPaceLevel {
-    /// 현재 속도가 초기화 전 소진 속도의 절반보다 느립니다.
+    /// This indicates that the current speed is slower than half the initial depletion rate.
     Comfortable,
-    /// 현재 속도로 초기화 전에는 버티지만 여유가 크지 않습니다.
+    /// This indicates that the current speed can withstand the initialization before it is tight.
     Normal,
-    /// 현재 속도라면 초기화 전에 한도를 소진할 수 있습니다.
+    /// This indicates that the current speed will deplete the limit before initialization.
     Fast,
 }
 
-/// 사용자가 소비 속도를 이해하는 데 필요한 검증된 관측 지표입니다.
+/// This is a validated observation metric needed for the user to understand the consumption pace.
 ///
-/// 모든 비율은 app-server가 제공한 사용률에서 파생한 퍼센트 포인트이며 토큰 수나 계정 식별
-/// 정보는 포함하지 않습니다.
+/// All percentages are percentage points derived from the utilization provided by the app-server,
+/// without including token counts or account identification information.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ConsumptionPaceMetrics {
-    /// 초기화 전 소진 위험을 기준으로 한 소비 속도 단계입니다.
+    /// This is the consumption pace level based on the risk of depletion before initialization.
     pub level: ConsumptionPaceLevel,
-    /// 현재 연속 관측 구간에서 계산에 사용한 표본 수입니다.
+    /// This is the number of samples used in the current continuous observation interval.
     pub sample_count: usize,
-    /// 첫 표본부터 마지막 표본까지의 관측 시간입니다.
+    /// This is the observation time from the first sample to the last sample.
     pub observation_span: Duration,
-    /// 관측 구간의 총 사용량 증가폭입니다.
+    /// This is the total increase in usage within the observation interval.
     pub total_rise: f64,
-    /// Theil-Sen 중앙 기울기로 계산한 시간당 소비율입니다.
+    /// This is the hourly consumption rate calculated using the Theil-Sen median slope.
     pub hourly_rate: f64,
-    /// 현재 잔량을 다음 초기화까지 유지할 수 있는 최대 시간당 소비율입니다.
+    /// This is the maximum hourly consumption rate that can be maintained until the next
+    /// initialization, based on the current remaining balance.
     pub safe_hourly_rate: f64,
-    /// 현재 속도가 유지될 때 다음 초기화 시점에 남을 것으로 계산한 사용량입니다.
+    /// The estimated usage at the next reset point, based on the current speed.
     pub expected_remaining_percent_at_reset: f64,
 }
 
-/// 소비 속도 분석이 사용자에게 제공할 수 있는 상태입니다.
+/// The `ConsumptionPaceAssessment` enum provides consumption rate analysis for the user.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ConsumptionPaceAssessment {
-    /// 표본 수 또는 관측 시간이 부족해 속도를 더 측정해야 합니다.
+    /// Insufficient sample size or observation time, requiring further speed measurements.
     Measuring {
-        /// 현재 연속 관측 구간의 표본 수입니다.
+        /// The number of samples in the current continuous observation interval.
         sample_count: usize,
-        /// 현재 연속 관측 구간의 관측 시간입니다.
+        /// The observation span (duration) of the current continuous observation interval.
         observation_span: Duration,
     },
-    /// 관측은 충분하지만 의미 있는 사용량 증가가 없어 속도를 계산할 수 없습니다.
+    /// The observation was sufficient, but there was no significant increase in usage, so the speed
+    /// could not be calculated.
     InsufficientActivity,
-    /// 초기화 기준 소비 속도와 관측 지표를 계산했습니다.
+    /// The initialization criteria consumption rate and observation metrics were calculated.
     Ready(ConsumptionPaceMetrics),
-    /// 현재 사용량이 이미 100% 이상입니다.
+    /// The current usage is already at 100%.
     Exhausted,
-    /// 초기화 시각, 신선도 또는 입력 검증 문제로 속도를 판단할 수 없습니다.
+    /// The speed cannot be determined due to initialization timing, freshness, or input validation
+    /// issues.
     Unavailable,
 }
 
-/// 계산 가능한 사용량 소진 예측입니다.
+/// A forecast of consumable usage is calculated.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Forecast {
-    /// Theil-Sen 중앙값으로 계산한 시간당 사용량 상승폭(퍼센트 포인트)입니다.
+    /// The hourly rate increase (in percentage points) calculated using the Theil-Sen median.
     pub hourly_rate: f64,
-    /// 현재 사용량이 100%에 도달할 것으로 계산된 시각입니다.
+    /// The time at which the usage is expected to exhaust, 100%.
     pub exhaustion_at: SystemTime,
-    /// 다음 초기화 전에 소진하는지 여부이며, 초기화 시각이 없거나 지났으면 `None`입니다.
+    /// Indicates whether the usage will be exhausted before the next reset, `None` if the
+    /// initialization timing is missing or has passed.
     pub exhausts_before_reset: Option<bool>,
-    /// 다음 초기화 시점의 예상 사용량이며, 비교할 초기화 시각이 없으면 `None`입니다.
+    /// The expected usage at the next reset point, `None` if the initialization timing is missing.
     pub expected_used_percent_at_reset: Option<f64>,
-    /// 다음 초기화 시점의 예상 잔여 사용량이며, 비교할 초기화 시각이 없으면 `None`입니다.
+    /// The expected remaining usage at the next reset point, `None` if the initialization timing is
+    /// missing.
     pub expected_remaining_percent_at_reset: Option<f64>,
-    /// 실제 기울기 계산에 사용한 현재 연속 구간의 표본 수입니다.
+    /// The number of samples used in the current continuous interval for calculating the actual
+    /// slope.
     pub sample_count: usize,
-    /// 실제 기울기 계산에 사용한 현재 연속 구간의 관측 기간입니다.
+    /// The observation period (duration) used in the current continuous interval for calculating
+    /// the actual slope.
     pub observation_span: Duration,
-    /// 표본 수·관측 기간·상승량만으로 정한 설명용 품질입니다.
+    /// A quality metric defined solely based on sample count, observation period, and rate of
+    /// increase.
     pub quality: ForecastQuality,
 }
 
-/// 순수 예측 계산의 결과를 나타냅니다.
+/// The `ForecastResult` enum represents the results of a pure predictive calculation.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ForecastResult {
-    /// 유효한 현재 구간 표본을 더 수집해야 합니다.
+    /// Collecting additional valid current interval samples is required.
     Collecting {
-        /// 현재 초기화 구간에서 정제 후 남은 표본 수입니다.
+        /// The number of samples remaining after purification in the current initialization
+        /// interval.
         sample_count: usize,
-        /// 첫 표본과 마지막 표본 사이의 관측 기간입니다.
+        /// The observation span (duration) between the first and last samples.
         observation_span: Duration,
-        /// 표본을 더 수집해야 하는 구체적인 이유입니다.
+        /// The specific reason for needing to collect more samples.
         reason: ForecastCollectionReason,
     },
-    /// 표본은 충분하지만 관측된 사용량 상승이 너무 작습니다.
+    /// Insufficient activity: The sample count was sufficient, but the observed usage increase was
+    /// too small.
     InsufficientActivity,
-    /// 표시 가능한 소진 예측입니다.
+    /// An available depletion forecast is displayed.
     ForecastAvailable(Forecast),
-    /// 현재 사용량이 이미 100% 이상입니다.
+    /// Current usage has already exceeded 100%.
     AlreadyExhausted,
-    /// 호출자가 표시한 상태 또는 마지막 성공 조회가 오래되었습니다.
+    /// The caller's specified state or the last successful retrieval is outdated.
     Stale,
-    /// 현재 창이나 표본 스트림의 안전성 검증에 실패했습니다.
+    /// The validation for the current window or sample stream has failed for SAFETY.
     Invalid,
 }
 
-/// 동일한 정제 표본에서 계산한 소진 예측과 소비 속도 평가입니다.
+/// The depletion forecast and consumption rate evaluation are calculated from the same cleansed
+/// sample.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ForecastAnalysis {
-    /// 기존 정책을 그대로 적용한 소진 예측 결과입니다.
+    /// The depletion forecast result is applied directly from the existing policy.
     pub forecast: ForecastResult,
-    /// 다음 초기화 전 소진 위험을 기준으로 한 소비 속도 평가입니다.
+    /// The consumption rate evaluation is based on depletion risk before the next initialization.
     pub pace: ConsumptionPaceAssessment,
 }
 
-/// 저장된 표본만으로 사용량 소진 시각을 계산하는 순수 엔진입니다.
+/// A pure engine that calculates depletion forecasts using only stored samples to compute usage
+/// depletion visualization.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ForecastEngine;
 
 impl ForecastEngine {
-    /// 현재 창과 같은 프로필·창·초기화 구간의 표본에서 소진 예측을 계산합니다.
+    /// Calculates the forecast and consumption rate from samples in the current window and similar
+    /// profile/window/initialization interval.
     ///
-    /// `now`와 `last_success_at`은 호출자가 주입하며 이 메서드는 시스템 시각이나 I/O를 사용하지
-    /// 않습니다. 혼합된 프로필 또는 창, 유효하지 않은 현재 창은 `Invalid`로 거부하고, 개별
-    /// 손상 표본은 안전하게 제외합니다.
+    /// ``now`` and ``last_success_at`` are injected by the caller, and this method does not use
+    /// system time or I/O. Mixed profiles or windows, invalid current windows are rejected as
+    /// ``Invalid``, and individual damaged samples are safely excluded.
     pub fn calculate(
         samples: &[UsageSample],
         current_window: &UsageWindow,
@@ -209,11 +229,14 @@ impl ForecastEngine {
         Self::analyze(samples, current_window, last_success_at, now, stale, policy).forecast
     }
 
-    /// 현재 창과 같은 프로필·창·초기화 구간의 표본에서 예측과 소비 속도를 함께 계산합니다.
+    /// Calculates the forecast and consumption rate together from samples in the current window and
+    /// similar profile/window/initialization interval.
     ///
-    /// 표본 정제와 기울기 계산은 한 번만 수행합니다. 기존 소진 예측은 v1 최소 상승량과 속도
-    /// 기준을 유지하지만, 소비 속도 평가는 표본 3개와 30분 관측 후 낮은 활동도 `Comfortable`로
-    /// 분류합니다. 유효하지 않거나 오래된 입력은 두 결과 모두 안전한 비가용 상태로 반환합니다.
+    /// Sample cleansing and gradient calculation are performed only once. Existing depletion
+    /// forecasts maintain the v1 minimum increase amount and speed criteria, but the consumption
+    /// rate evaluation classifies low activity with a sample of 3 and a 30-minute observation as
+    /// ``Comfortable``. Invalid or outdated inputs return a safe unavailability status for both
+    /// results.
     pub fn analyze(
         samples: &[UsageSample],
         current_window: &UsageWindow,
@@ -256,7 +279,8 @@ impl ForecastEngine {
                 used_percent: sample.used_percent(),
             })
             .collect();
-        // 동일 시각의 손상·중복 표본은 사용량이 큰 값을 남겨 입력 순서에 의존하지 않게 합니다.
+        // Samples at the same timestamp are sorted to avoid dependency on input order when large
+        // usage values are left.
         selected.sort_by(|left, right| {
             left.observed_at.cmp(&right.observed_at).then_with(|| {
                 right

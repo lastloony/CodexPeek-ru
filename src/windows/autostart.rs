@@ -1,23 +1,23 @@
-//! HKCU Run 자동 시작 등록입니다.
+//! HKCU Run auto-start registration.
 
 use std::{io, path::Path};
 
-/// 현재 사용자 자동 시작 레지스트리 키입니다.
+/// Current user auto-start registry key.
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-/// 제품 자동 시작 레지스트리 값 이름입니다.
+/// Product auto-start registry value name.
 pub const VALUE_NAME: &str = "CodexUsageMonitor";
 
-/// 자동 시작 저장소의 최소 동작을 추상화합니다.
+/// Abstracts the minimum behavior of the auto-start storage.
 pub trait RegistryBackend {
-    /// 자동 시작 명령을 기록합니다.
+    /// Records auto-start commands.
     fn write(&self, value: &str) -> io::Result<()>;
-    /// 현재 자동 시작 명령을 읽습니다.
+    /// Reads the current auto-start command.
     fn read(&self) -> io::Result<Option<String>>;
-    /// 자동 시작 값을 제거합니다.
+    /// Removes auto-start values.
     fn remove(&self) -> io::Result<()>;
 }
 
-/// 실행 파일 경로를 정확히 인용한 자동 시작 명령을 만듭니다.
+/// Creates an auto-start command with the exact, verbatim path to the executable file.
 pub fn autostart_command(executable: &Path) -> io::Result<String> {
     let path = executable.to_str().ok_or_else(|| {
         io::Error::new(
@@ -34,7 +34,7 @@ pub fn autostart_command(executable: &Path) -> io::Result<String> {
     Ok(format!("\"{path}\" --startup"))
 }
 
-/// 자동 시작 값을 변경하고 활성화 시 정확한 왕복 값을 검증합니다.
+/// Sets the auto-start value and verifies the correct round-trip value when activating.
 pub fn set_autostart(
     backend: &dyn RegistryBackend,
     enabled: bool,

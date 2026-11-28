@@ -1,4 +1,4 @@
-//! 초기화 시각을 Windows 현지 시간대로 변환하는 경계입니다.
+//! A boundary for converting the initial visual to the local Windows time.
 
 use std::{
     io,
@@ -13,9 +13,10 @@ mod platform;
 const WINDOWS_EPOCH_OFFSET_TICKS: u64 = 116_444_736_000_000_000;
 const TICKS_PER_SECOND: u64 = 10_000_000;
 
-/// 시스템 시각을 현재 Windows 시간대의 달력 구성 요소로 변환합니다.
+/// Converts the system time to the current Windows time calendar components.
 ///
-/// Windows가 아닌 대상이나 FILETIME으로 표현할 수 없는 값은 오류로 반환합니다.
+/// If the value cannot be represented by a Windows-unaware target or FILETIME, an error is
+/// returned.
 pub(crate) fn local_reset_time(value: SystemTime) -> io::Result<ResetDateTime> {
     #[cfg(windows)]
     {

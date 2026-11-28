@@ -103,10 +103,11 @@ enum DialogFontFace {
     SegoeUi,
 }
 
-/// 대화상자 전용 GDI 자원을 생성하고 해제하는 Win32 경계를 분리합니다.
+/// Abstracts the Win32 calls that create and release the dialog's GDI resources.
 ///
-/// 테스트 대역은 실제 HWND나 GDI 객체 없이 동일한 소유권 전이를 검증합니다. 구현은 0 핸들을
-/// 생성 실패로 취급하며, `delete_object`에는 이 경계가 생성해 소유한 유효 핸들만 전달합니다.
+/// The test harness verifies proper ownership transfer without actual HWNDs or GDI objects. The
+/// implementation treats the 0 handle creation as a failure, and passes only valid handles created
+/// by the boundary to `delete_object` .
 trait DialogResourceBackend {
     fn create_font(&mut self, dpi: u32, heading: bool, face: DialogFontFace) -> HFONT;
     fn stock_font(&mut self) -> HFONT;
@@ -124,8 +125,8 @@ impl DialogResourceBackend for WindowsDialogResourceBackend {
             DialogFontFace::SegoeUiVariable => w!("Segoe UI Variable"),
             DialogFontFace::SegoeUi => w!("Segoe UI"),
         };
-        // SAFETY: 고정된 글꼴 속성과 정적 UTF-16 글꼴 이름만 전달하며 반환 핸들의 소유권은
-        // DialogVisualResources가 즉시 인수합니다.
+        // SAFETY: The call uses fixed font attributes and a static UTF-16 font name.
+        // DialogVisualResources immediately takes ownership of the returned handle.
         unsafe {
             CreateFontW(
                 -scale_logical(height, dpi),
@@ -147,18 +148,19 @@ impl DialogResourceBackend for WindowsDialogResourceBackend {
     }
 
     fn stock_font(&mut self) -> HFONT {
-        // SAFETY: DEFAULT_GUI_FONT는 프로세스가 소유하지 않는 시스템 stock 객체이며, 반환 핸들은
-        // 소유 플래그를 설정하지 않아 DeleteObject에 전달되지 않습니다.
+        // SAFETY: DEFAULT_GUI_FONT is a stock object the process does not own. The returned handle
+        // is marked unowned and is never passed to DeleteObject.
         unsafe { HFONT(GetStockObject(DEFAULT_GUI_FONT).0) }
     }
 
     fn create_brush(&mut self, colorref: u32) -> HBRUSH {
-        // SAFETY: COLORREF 값만 전달하고 반환된 브러시의 소유권을 호출자가 즉시 인수합니다.
+        // SAFETY: The call takes only a COLORREF value, and the caller immediately takes ownership
+        // of the returned brush.
         unsafe { CreateSolidBrush(windows::Win32::Foundation::COLORREF(colorref)) }
     }
 
     fn delete_object(&mut self, object: HGDIOBJ) {
-        // SAFETY: 호출자는 이 backend가 생성한 유효하고 아직 해제되지 않은 객체만 전달합니다.
+        // SAFETY: The caller passes only valid, unreleased objects created by this backend.
         unsafe {
             let _ = DeleteObject(object);
         }
@@ -239,10 +241,12 @@ struct DialogVisualResources {
 }
 
 impl DialogVisualResources {
-    /// 지정한 DPI와 Windows 테마에 맞는 대화상자 글꼴 및 브러시를 생성합니다.
+    /// The function generates dialog box fonts and brushes appropriate for the specified DPI and
+    /// Windows theme.
     ///
-    /// 글꼴 생성에 모두 실패하면 삭제하면 안 되는 시스템 기본 글꼴을 빌리며, 생성한 GDI 객체는
-    /// 반환값이 소유해 재구성 또는 드롭 시 정확히 한 번 해제합니다.
+    /// If font creation fails completely, the system's default font is borrowed, and the GDI object
+    /// created is owned by the return value, ensuring it is released exactly once during deletion
+    /// or drop.
     fn new(dpi: u32, theme: DialogTheme) -> Self {
         Self::new_with_backend(dpi, theme, Box::new(WindowsDialogResourceBackend))
     }
@@ -271,11 +275,13 @@ impl DialogVisualResources {
         }
     }
 
-    /// DPI 또는 테마가 바뀐 대화상자의 새 GDI 자원을 활성 자원과 분리해 준비합니다.
+    /// The function separates and prepares new GDI resources for the dialog box when DPI or theme
+    /// changes occur.
     ///
-    /// 반환된 staged 집합은 아직 컨트롤에 적용되거나 활성 상태에 저장되지 않습니다. 호출자는
-    /// 새 글꼴을 모든 컨트롤에 먼저 적용한 뒤 `commit_staged`로 교체하고 이전 집합을 해제해야
-    /// 합니다. DPI와 팔레트가 같으면 별도 할당 없이 `None`을 반환합니다.
+    /// The returned staged set is not yet applied to controls or stored in an active state. The
+    /// caller must first apply all new fonts to the controls and then replace it with
+    /// `commit_staged` , releasing the previous set. If DPI and palette remain the same, `None` is
+    /// returned without any allocation.
     fn rebuild_for_dpi(
         &mut self,
         dpi: u32,
@@ -326,7 +332,8 @@ impl DialogVisualResources {
         }
     }
 
-    /// owner-draw 행에 필요한 값만 복사해 자원 객체의 borrow와 GDI 호출을 분리합니다.
+    /// The `profile_row_snapshot` function copies only the necessary values for owner-draw rows,
+    /// separating resource object borrowing and GDI calls.
     fn profile_row_snapshot(&self) -> ProfileRowPaintResources {
         ProfileRowPaintResources {
             dpi: self.dpi,
@@ -336,10 +343,11 @@ impl DialogVisualResources {
         }
     }
 
-    /// 완전히 커밋된 현재 DPI에 대응하는 owner-draw 행 높이를 반환합니다.
+    /// The function returns the owner-draw row height corresponding to the fully committed current
+    /// DPI.
     ///
-    /// 중첩된 시각 자원 갱신이 더 최신 DPI를 커밋한 경우에도 최종 `self.dpi`만 사용하며,
-    /// 반환값은 Win32 호출 전에 복사할 수 있는 물리 픽셀 높이입니다.
+    /// The final `self.dpi` is used, even if there are nested visual resource updates, and the
+    /// returned value is the physical pixel height that can be copied before a Win32 call.
     fn profile_row_height(&self) -> i32 {
         scale_logical(crate::windows::design::ROW_HEIGHT, self.dpi).max(1)
     }
@@ -382,10 +390,10 @@ impl DialogVisualResources {
     }
 }
 
-/// 소유한 대화상자 GDI 객체만 정확히 한 번 해제합니다.
+/// The ownership of the dialog box GDI object is released exactly once.
 ///
-/// null 핸들과 빌린 stock 객체는 건너뛰며, 부분적으로 생성된 staged 집합을 폐기할 때도
-/// 생성에 성공한 객체만 정리합니다.
+/// Null handles and built-in stock objects are skipped, and when the partially constructed staged
+/// set is discarded, only the objects that were successfully created are cleaned up.
 fn release_dialog_resource_set(
     backend: &mut dyn DialogResourceBackend,
     resources: DialogResourceSet,
@@ -446,17 +454,19 @@ struct DialogChildVisualContext {
     dark: bool,
 }
 
-/// 대화상자 시각 자원 교체를 staged 적용 순서로 실행하고 중첩 요청은 마지막 값으로 합칩니다.
+/// The dialog visual resource replacement is executed in the staged application order, and nested
+/// requests are combined into the final value.
 ///
-/// 새 집합을 만든 뒤 Copy 스냅샷만 `apply`에 전달하고, 적용이 반환된 다음 활성 집합과 교체해
-/// 이전 소유 자원을 해제합니다. 적용 중 같은 포인터로 다시 호출되면 자원을 바꾸지 않고 최신
-/// DPI/테마 요청만 기록해 바깥 호출이 안전한 시점에 이어서 처리합니다.
+/// The `resources` must be a single, long-lived `DialogVisualResources` that remains in the same UI
+/// thread throughout the call and all nested calls. The `apply` function must only use the copied
+/// value and not retain a reference to the resource object's Rust borrow. Failure to do so would
+/// result in a crash.
 ///
 /// # Safety
 ///
-/// `resources`는 호출 전체와 모든 중첩 호출 동안 같은 UI 스레드에서 살아 있는 단일
-/// `DialogVisualResources`를 가리켜야 합니다. `apply`는 전달된 Copy 값만 사용해야 하며 자원
-/// 객체의 Rust 참조를 보관하면 안 됩니다.
+/// `resources` must point to one `DialogVisualResources` that remains live on the same UI thread
+/// throughout this call and all nested calls. `apply` must use only the supplied Copy values and
+/// must not retain a Rust reference to the resources.
 unsafe fn update_dialog_visual_resources<F>(
     resources: *mut DialogVisualResources,
     mut dpi: u32,
@@ -509,12 +519,14 @@ where
     DialogVisualUpdateOutcome::Applied
 }
 
-/// 대화상자와 모든 기본 자식 컨트롤에 현재 글꼴 및 Windows 컨트롤 테마를 적용합니다.
+/// The function applies the current font and Windows control theme to the dialog box and all child
+/// controls.
 ///
-/// `dialog`과 열거되는 자식 HWND는 호출 동안 유효해야 하며, 스냅샷의 글꼴은 호출자가 staged
-/// 또는 활성 집합으로 계속 소유해야 합니다. 함수는 Copy 값만 사용하므로 동기 Win32 호출 중
-/// 원본 자원 객체의 Rust 참조를 유지하지 않습니다. DWM 또는 개별 컨트롤 테마 적용 실패는
-/// 지원되지 않는 Windows 버전의 시각적 폴백으로 취급하고 모달 생성을 중단하지 않습니다.
+/// `dialog` and the enumerated child HWNDs must be valid during the call, and the font in the
+/// snapshot must be owned by the caller. The function uses a copy value and does not retain a
+/// reference to the original resource object's Rust borrow during Win32 calls. DWM or individual
+/// control theme application failures are treated as a fallback to a supported Windows version's
+/// visual fallback, and modal generation is not interrupted.
 unsafe fn apply_dialog_visuals(dialog: HWND, visual: DialogVisualSnapshot) {
     let dark_attribute = i32::from(visual.dark);
     let _ = DwmSetWindowAttribute(
@@ -540,8 +552,8 @@ unsafe fn apply_dialog_visuals(dialog: HWND, visual: DialogVisualSnapshot) {
     );
 }
 
-/// `lparam`은 `EnumChildWindows` 호출 동안 살아 있는 `DialogChildVisualContext`를 가리켜야
-/// 하며, 콜백은 포인터를 보관하지 않습니다.
+/// `lparam` must be a live `DialogChildVisualContext` during the `EnumChildWindows` call, and
+/// callbacks must not retain pointers.
 unsafe extern "system" fn apply_dialog_child_visuals(child: HWND, lparam: LPARAM) -> BOOL {
     let context = *(lparam.0 as *const DialogChildVisualContext);
     let _ = SendMessageW(
@@ -559,19 +571,22 @@ unsafe extern "system" fn apply_dialog_child_visuals(child: HWND, lparam: LPARAM
     BOOL(1)
 }
 
-/// 시스템 테마 또는 DPI 변경 후 대화상자 GDI 자원을 교체하고 자식 컨트롤을 다시 스타일링합니다.
+/// The dialog box GDI resources are replaced and child controls are restyled after a system theme
+/// or DPI change.
 ///
-/// HWND는 살아 있는 대화상자여야 하며 `resources`는 해당 HWND의 모든 자식보다 오래 유지됩니다.
-/// 레지스트리, DWM, 테마 API 실패는 어두운 테마 또는 기본 제목 표시줄로 안전하게 폴백합니다.
+/// `dialog` must be a live dialog box, and `resources` must outlive all of its child HWNDs.
+/// Registry, DWM, and theme API failures fall back to a dark theme or default title bar.
 unsafe fn rebuild_dialog_visuals(dialog: HWND, resources: *mut DialogVisualResources) {
     rebuild_dialog_visuals_for_dpi(dialog, resources, GetDpiForWindow(dialog).max(96));
 }
 
-/// 지정 DPI의 staged 자원을 모든 자식에 적용한 뒤 커밋하고 행 높이를 최종 DPI에 맞춥니다.
+/// The staged resources are applied to all children, and the row height is committed to the final
+/// DPI.
 ///
-/// `resources`는 `dialog`보다 오래 살아 있는 같은 UI 스레드의 자원 집합이어야 합니다. 중첩된
-/// DPI·테마 갱신은 기존 coalescing 경계에서 합쳐지며, 행 높이와 invalidate는 최종 커밋된 DPI만
-/// 사용합니다. 지원되지 않는 DWM·테마 표면 실패는 대화상자 동작을 중단하지 않습니다.
+/// `resources` must belong to the same UI thread as `dialog` and outlive it. Nested DPI and theme
+/// updates are coalesced at the existing boundary. Row height and invalidation use only the final
+/// committed DPI. Unsupported or failed DWM or theme operations do not prevent the dialog from
+/// working.
 unsafe fn rebuild_dialog_visuals_for_dpi(
     dialog: HWND,
     resources: *mut DialogVisualResources,
@@ -582,13 +597,15 @@ unsafe fn rebuild_dialog_visuals_for_dpi(
         requested_dpi.max(96),
         current_dialog_theme(),
         |visual| {
-            // SAFETY: Copy 스냅샷만 전달하며 자원 객체의 Rust 참조는 외부 호출 동안 존재하지 않습니다.
+            // SAFETY: Only a Copy snapshot is passed. No Rust reference to the resources remains
+            // live during the external call.
             unsafe { apply_dialog_visuals(dialog, visual) };
         },
     );
     if outcome == DialogVisualUpdateOutcome::Applied {
         let row_height = {
-            // SAFETY: 갱신 완료 뒤 committed DPI만 Copy하며 외부 호출 전에 자원 borrow를 끝냅니다.
+            // SAFETY: After the update completes, only the committed DPI is copied. The borrow of
+            // the resources ends before the external call.
             (*resources).profile_row_height()
         };
         if let Ok(list) = GetDlgItem(Some(dialog), PROFILE_LIST_ID) {
@@ -630,10 +647,11 @@ fn physical_to_logical_floor(value: i32, dpi: u32) -> i32 {
     ((i64::from(value.max(0)) * 96) / i64::from(dpi)) as i32
 }
 
-/// 현재 대화상자 본문 글꼴로 한 줄 문자열의 실제 물리 픽셀 너비를 측정합니다.
+/// Measure the width of one line of text in physical pixels using the current dialog body font.
 ///
-/// `hdc`와 `font`는 호출 동안 유효해야 하며, 함수는 선택했던 GDI 객체를 반환 전에 복원합니다.
-/// `text`는 줄바꿈 없는 지역화 버튼 문구여야 합니다. 측정 실패는 운영체제 오류로 반환합니다.
+/// The `hdc` and `font` must be valid during the call, and the function restores the GDI object
+/// chosen before returning. The `text` must be a non-newline localized button label. Measurement
+/// failures return an operating system error.
 unsafe fn measure_text_width(hdc: HDC, font: HFONT, text: &str) -> io::Result<i32> {
     if hdc.0.is_null() || font.0.is_null() {
         return Err(io::Error::new(
@@ -660,9 +678,10 @@ unsafe fn measure_text_width(hdc: HDC, font: HFONT, text: &str) -> io::Result<i3
     }
 }
 
-/// 활성 본문 글꼴로 공용 버튼 문구 여섯 개를 실제 표시 순서대로 측정합니다.
+/// The active font measures six public button labels in their actual display order.
 ///
-/// 창 DC는 성공·실패와 관계없이 반환하며 민감한 데이터나 외부 I/O를 사용하지 않습니다.
+/// The window DC returns successfully or unsuccessfully, without using sensitive data or external
+/// I/O.
 unsafe fn measure_profile_dialog_buttons(
     dialog: HWND,
     font: HFONT,
@@ -749,11 +768,13 @@ fn translate_rect_y(rect: LogicalRect, offset: i32) -> LogicalRect {
     )
 }
 
-/// 관리자의 고정 높이 컨트롤을 보존하면서 목록 viewport만 완전한 행 단위로 줄입니다.
+/// The manager fits the layout to the client height, preserving the manager's fixed height control
+/// while reducing the list viewport to complete rows.
 ///
-/// `maximum_client_height`에 1개 행과 나머지 컨트롤이 들어갈 수 있으면 1~3개 완전한 행만
-/// 선택합니다. 그보다 작은 작업 영역에서는 컨트롤 높이를 훼손하지 않도록 1개 행의 최소 레이아웃을
-/// 반환하고, 최종 외곽 제한 단계가 보이는 작업 영역에 창 자체를 제한합니다.
+/// If the `maximum_client_height` can accommodate one row and the remaining controls, it selects
+/// only 1 to 3 complete rows. If the work area is smaller, it returns the minimum row layout to
+/// avoid damaging control height, and limits the window itself to the final outer boundary in the
+/// visible work area.
 fn fit_manager_layout_to_client_height(
     mut layout: crate::windows::design::ProfileManagerLayout,
     maximum_client_height: i32,
@@ -787,10 +808,11 @@ fn fit_manager_layout_to_client_height(
     layout
 }
 
-/// 요청 외곽 크기를 목적지 작업 영역의 양 축에 제한하고 현재 좌상단을 보이는 범위로 옮깁니다.
+/// Limit the requested outer dimensions to the destination work area on both axes and move the
+/// current top-left corner into the visible range.
 ///
-/// 음수 좌표 모니터와 작업 영역보다 큰 요청을 지원합니다. 반환 RECT는 작업 영역을 넘지 않으며,
-/// 폭·높이는 가능한 범위에서 요청값을 유지합니다.
+/// Supports monitors with negative coordinates and requests larger than the work area. The returned
+/// RECT stays within the work area and preserves the requested width and height where possible.
 fn bound_dialog_outer_rect(
     current: RECT,
     desired: DialogWindowSize,
@@ -851,10 +873,12 @@ unsafe fn resize_dialog_for_client(
     SetWindowPos(dialog, None, x, y, width, height, flags).map_err(win_error)
 }
 
-/// 순수 레이아웃의 물리적 사각형을 부모 창의 `SetWindowPos` 좌표계로 변환합니다.
+/// Convert the layout rectangle in physical pixels to the parent window's `SetWindowPos` coordinate
+/// system.
 ///
-/// `mirrored_parent`가 참이면 `WS_EX_LAYOUTRTL` 부모가 다시 좌우 반전할 것을 상쇄해 최종 화면
-/// 사각형이 입력 `rect`와 정확히 같아지게 합니다. 세로 좌표와 크기는 변경하지 않습니다.
+/// If `mirrored_parent` is true, compensate for the `WS_EX_LAYOUTRTL` parent's horizontal mirroring
+/// so the final screen rectangle matches the input `rect` exactly. The vertical coordinates and
+/// size stay the same.
 fn dialog_child_setpos_rect(
     rect: LogicalRect,
     parent_client_width: i32,
@@ -892,10 +916,12 @@ unsafe fn move_dialog_control(
     .map_err(win_error)
 }
 
-/// 커밋된 글꼴과 DPI로 관리자 버튼을 다시 측정하고 모든 기존 자식 HWND를 이동합니다.
+/// Measure the manager buttons again using the committed font and DPI and reposition all existing
+/// child HWNDs.
 ///
-/// `state`는 같은 관리자 창의 살아 있는 상태를 가리켜야 합니다. Win32 호출 전에 필요한 핸들과
-/// Copy 값만 추출하므로 `SetWindowPos`가 메시지를 재진입시켜도 Rust 참조를 유지하지 않습니다.
+/// `state` must point to the live state of the same manager window. Copy only the handles and
+/// values needed before calling Win32 so no Rust references remain live if `SetWindowPos` reenters
+/// the message handler.
 unsafe fn relayout_manager_dialog(
     dialog: HWND,
     state: *mut DialogState,
@@ -932,7 +958,8 @@ unsafe fn relayout_manager_dialog(
     let client_width = layout.client.width();
 
     move_dialog_control(list, layout.list, client_width, rtl)?;
-    // 최초 1픽셀 목록에서 정해진 스크롤 위치를 실제 행 높이에 맞춰 선택 행으로 복구합니다.
+    // Restore the selected row's scroll position when changing from the initial one-pixel list to
+    // the actual row height.
     let selected = SendMessageW(list, LB_GETCURSEL, None, None).0;
     if selected >= 0 {
         let _ = SendMessageW(list, LB_SETCURSEL, Some(WPARAM(selected as usize)), None);
@@ -956,10 +983,12 @@ unsafe fn relayout_manager_dialog(
     Ok(())
 }
 
-/// 커밋된 글꼴과 DPI로 추가 대화상자의 두 작업을 측정하고 기존 자식 HWND를 이동합니다.
+/// Measures two tasks in the additional dialog box with the committed font and DPI, and moves the
+/// existing child HWND.
 ///
-/// `state`에서 Copy 값만 읽은 뒤 크기 변경과 자식 이동을 수행해 DPI·테마 메시지 재진입 시 가변
-/// 참조가 겹치지 않습니다. 버튼은 항상 한 줄 문구의 실제 측정 너비와 공통 여백을 보존합니다.
+/// `state` reads only Copy values, then performs size changes and child movement. DPI and theme
+/// message re-entry does not cause overlapping references. Buttons always preserve the actual
+/// measured width of a single-line text and common padding.
 unsafe fn relayout_add_dialog(
     dialog: HWND,
     state: *mut AddDialogState,
@@ -1043,10 +1072,12 @@ unsafe fn erase_dialog_background(
     })
 }
 
-/// 배경 brush가 유효하고 실제 채우기가 성공한 경우에만 erase 메시지를 처리한 것으로 봅니다.
+/// The erase message is treated as successful only if the background brush is valid and the actual
+/// fill succeeds.
 ///
-/// 초기 brush 할당 실패 또는 `FillRect` 실패에서는 `false`를 반환하여 호출자가 Windows 기본
-/// 처리로 넘길 수 있게 합니다. `fill`에는 소유권을 이전하지 않은 활성 brush만 전달합니다.
+/// If the initial brush allocation fails or `FillRect` fails, `false` is returned to allow the
+/// caller to pass to Windows' default handling. The `fill` only receives active brushes without
+/// transferring ownership.
 fn erase_dialog_background_with<F>(resources: &DialogVisualResources, fill: F) -> bool
 where
     F: FnOnce(HBRUSH) -> io::Result<()>,
@@ -1076,10 +1107,11 @@ struct PrimaryButtonPaintState {
     cue: PrimaryButtonCue,
 }
 
-/// 네이티브 custom-draw 플래그를 기본 버튼의 의미 있는 시각 상태로 변환합니다.
+/// Converts the native custom-draw flags into meaningful visual states for the primary button.
 ///
-/// 비활성 버튼은 `None`으로 네이티브 중립 렌더링을 유지합니다. 기본 버튼 테두리와 일반 포커스
-/// 사각형을 별도로 구분하며 두 플래그가 함께 있으면 두 cue를 모두 보존합니다.
+/// Inactive buttons maintain native neutral rendering with `None` . The primary button
+/// distinguishes its border and standard focus rectangle, and preserves both cues when both flags
+/// are present.
 fn primary_button_paint_state(
     item_state: NMCUSTOMDRAW_DRAW_STATE_FLAGS,
     enabled: bool,
@@ -1113,20 +1145,25 @@ enum PrimaryButtonPaintStage {
     Surface,
 }
 
-/// 기본 버튼 fill에서 DC brush 색상 적용·복원을 관찰하는 Win32 하위 경계입니다.
+/// A low-level boundary for observing the DC brush color application and restoration in the primary
+/// button fill from Win32.
 ///
-/// `set_brush_color`는 실제 `SetDCBrushColor`처럼 이전 색 또는 `CLR_INVALID`를 반환합니다.
-/// `fill_rect`는 이미 선택된 stock DC brush로 지정 범위를 채우며 DC 색상을 변경하지 않습니다.
+/// Like `SetDCBrushColor` , `set_brush_color` returns the previous color or `CLR_INVALID` .
+/// `fill_rect` fills the given rectangle with the selected stock DC brush without changing the DC
+/// color.
 trait PrimaryButtonBrushBackend {
     fn set_brush_color(&mut self, color: COLORREF) -> COLORREF;
     fn fill_rect(&mut self, rect: &RECT) -> io::Result<()>;
 }
 
-/// 기본 버튼 사각형을 채우고 DC brush 색상을 성공·실패 모든 가능한 경로에서 복원합니다.
+/// Fills the primary button rectangle and restores the DC brush color successfully across all
+/// possible paths. The brush color is restored regardless of whether the fill operation succeeds or
+/// fails.
 ///
-/// 색상 적용이 실패하면 채우기를 수행하지 않습니다. 적용에 성공하면 `FillRect` 실패 여부와
-/// 관계없이 이전 색 복원을 시도하며, 채우기 또는 복원 중 하나라도 실패하면 오류를 반환해 호출자가
-/// 네이티브 기본 그리기로 대체하게 합니다.
+/// If the color application fails, the fill operation is not performed. If the application
+/// succeeds, the previous color is restored regardless of whether the `FillRect` fails, and if
+/// either the fill or the restore fails, an error is returned to the caller, causing it to fall
+/// back to native default drawing.
 fn fill_primary_button_rect<B: PrimaryButtonBrushBackend>(
     backend: &mut B,
     rect: &RECT,
@@ -1156,12 +1193,13 @@ struct WindowsPrimaryButtonBrushBackend {
 
 impl PrimaryButtonBrushBackend for WindowsPrimaryButtonBrushBackend {
     fn set_brush_color(&mut self, color: COLORREF) -> COLORREF {
-        // SAFETY: dc는 현재 NM_CUSTOMDRAW notification 동안 유효합니다.
+        // SAFETY: The DC is valid for the current NM_CUSTOMDRAW notification.
         unsafe { SetDCBrushColor(self.dc, color) }
     }
 
     fn fill_rect(&mut self, rect: &RECT) -> io::Result<()> {
-        // SAFETY: dc, stock brush, RECT는 현재 동기 custom paint 호출 동안 유효합니다.
+        // SAFETY: The DC, stock brush, and RECT are valid throughout this synchronous custom paint
+        // call.
         if unsafe { FillRect(self.dc, rect, self.brush) } == 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -1170,10 +1208,12 @@ impl PrimaryButtonBrushBackend for WindowsPrimaryButtonBrushBackend {
     }
 }
 
-/// 기본 버튼 paint 단계와 DC 상태 저장·복원을 분리하는 GDI 경계입니다.
+/// This GDI boundary separates the primary button paint stage and the DC state save/restore.
 ///
-/// 실제 구현은 현재 notification HDC만 사용하며 테스트 구현은 각 필수 단계를 결정적으로 실패시킬
-/// 수 있습니다. 성공한 선택·색상 변경은 호출자가 반드시 대응 restore 메서드로 복원합니다.
+/// The actual implementation uses only the current notification `HDC` , and the test implementation
+/// can definitively fail any of the essential steps. Successful selection and color changes must be
+/// restored by the caller using the corresponding restore method. The usage of the DC is limited to
+/// the notification scope.
 trait PrimaryButtonPaintBackend {
     fn fill_rect(
         &mut self,
@@ -1202,7 +1242,7 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
         rect: &RECT,
         color: u32,
     ) -> io::Result<()> {
-        // SAFETY: DC_BRUSH는 프로세스가 소유하지 않는 stock 객체이며 삭제하지 않습니다.
+        // SAFETY: DC_BRUSH is a stock object the process does not own and must not delete.
         let brush = unsafe { HBRUSH(GetStockObject(DC_BRUSH).0) };
         if brush.0.is_null() {
             return Err(io::Error::last_os_error());
@@ -1212,7 +1252,8 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn select_font(&mut self, font: HFONT) -> io::Result<HGDIOBJ> {
-        // SAFETY: font는 커밋된 대화상자 자원이며 notification이 끝날 때까지 살아 있습니다.
+        // SAFETY: The font belongs to the committed dialog resources and remains live until the
+        // notification ends.
         let previous = unsafe { SelectObject(self.dc, HGDIOBJ(font.0)) };
         if previous.0.is_null() {
             Err(io::Error::last_os_error())
@@ -1222,7 +1263,7 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn set_transparent_background(&mut self) -> io::Result<BACKGROUND_MODE> {
-        // SAFETY: dc는 현재 notification 동안 유효합니다.
+        // SAFETY: The DC is valid for the current notification.
         let previous = unsafe { SetBkMode(self.dc, TRANSPARENT) };
         if previous == 0 {
             Err(io::Error::last_os_error())
@@ -1232,7 +1273,7 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn set_text_color(&mut self, color: COLORREF) -> io::Result<COLORREF> {
-        // SAFETY: dc는 현재 notification 동안 유효합니다.
+        // SAFETY: The DC is valid for the current notification.
         let previous = unsafe { SetTextColor(self.dc, color) };
         if previous.0 == CLR_INVALID {
             Err(io::Error::last_os_error())
@@ -1247,7 +1288,7 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
         if rtl {
             format |= DT_RTLREADING;
         }
-        // SAFETY: UTF-16 버퍼와 RECT는 동기 DrawTextW 호출 동안 살아 있습니다.
+        // SAFETY: The UTF-16 buffer and RECT remain live throughout the synchronous DrawTextW call.
         if unsafe { DrawTextW(self.dc, &mut text, rect, format) } == 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -1256,7 +1297,7 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn draw_focus(&mut self, rect: &RECT) -> io::Result<()> {
-        // SAFETY: dc와 RECT는 현재 notification 범위에서 유효합니다.
+        // SAFETY: The DC and RECT are valid for the current notification.
         if unsafe { DrawFocusRect(self.dc, rect) }.as_bool() {
             Ok(())
         } else {
@@ -1265,7 +1306,8 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn restore_font(&mut self, font: HGDIOBJ) -> io::Result<()> {
-        // SAFETY: font는 같은 backend가 이번 paint에서 저장한 이전 선택 객체입니다.
+        // SAFETY: The font is the previously selected object saved by this backend during the
+        // current paint operation.
         if unsafe { SelectObject(self.dc, font) }.0.is_null() {
             Err(io::Error::last_os_error())
         } else {
@@ -1274,7 +1316,8 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn restore_background(&mut self, mode: BACKGROUND_MODE) -> io::Result<()> {
-        // SAFETY: mode는 같은 backend가 이번 paint에서 저장한 이전 배경 모드입니다.
+        // SAFETY: The mode is the previous background mode saved by this backend during the current
+        // paint operation.
         if unsafe { SetBkMode(self.dc, mode) } == 0 {
             Err(io::Error::last_os_error())
         } else {
@@ -1283,7 +1326,8 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 
     fn restore_text_color(&mut self, color: COLORREF) -> io::Result<()> {
-        // SAFETY: color는 같은 backend가 이번 paint에서 저장한 이전 텍스트 색입니다.
+        // SAFETY: The color is the previous text color saved by this backend during the current
+        // paint operation.
         if unsafe { SetTextColor(self.dc, color) }.0 == CLR_INVALID {
             Err(io::Error::last_os_error())
         } else {
@@ -1292,10 +1336,12 @@ impl PrimaryButtonPaintBackend for WindowsPrimaryButtonPaintBackend {
     }
 }
 
-/// 기본 버튼 custom paint의 모든 필수 단계를 실행하고 완전 성공 여부만 반환합니다.
+/// Performs all essential steps of the custom paint for the primary button and returns only a
+/// successful completion status.
 ///
-/// 실패 지점과 관계없이 이미 획득한 font/background/text DC 상태를 역순으로 복원합니다. `false`는
-/// 호출자가 `CDRF_SKIPDEFAULT`를 반환하지 않고 네이티브 기본 렌더링을 사용해야 함을 뜻합니다.
+/// Reverses the font/background/text DC state in reverse order, regardless of failure points.
+/// `false` indicates that the caller should use native default rendering if `CDRF_SKIPDEFAULT` is
+/// not returned.
 fn paint_primary_button<B: PrimaryButtonPaintBackend>(
     backend: &mut B,
     rect: RECT,
@@ -1380,11 +1426,13 @@ fn paint_primary_button<B: PrimaryButtonPaintBackend>(
     painted.is_ok() && restored
 }
 
-/// 활성 기본 작업 버튼의 `NM_CUSTOMDRAW`를 Windows 강조색으로 한 줄 그립니다.
+/// Draws a single line of the Windows highlight color on the active primary button's
+/// `NM_CUSTOMDRAW` notification.
 ///
-/// 알림이 대상 버튼·prepaint 단계가 아니거나 버튼이 비활성 상태이면 기본 네이티브 렌더링을
-/// 유지합니다. `lparam`은 현재 `WM_NOTIFY`가 제공한 `NMCUSTOMDRAW`여야 하며, GDI 선택 객체와
-/// 색상·배경 모드는 반환 전에 복원합니다. 지원되지 않는 custom draw는 비치명적으로 무시됩니다.
+/// If the notification is not for the target button or prepaint stage, or if the button is
+/// inactive, the native default rendering is maintained. `lparam` must be the current `WM_NOTIFY`
+/// 's `NMCUSTOMDRAW` , and the GDI selection object and color/background mode must be restored
+/// before returning. Unsupported custom draws are discarded implicitly.
 unsafe fn draw_primary_button_notification(
     lparam: LPARAM,
     expected_id: i32,
@@ -1439,19 +1487,19 @@ struct AddDialogState {
     resources: DialogVisualResources,
 }
 
-/// 프로필 행 배경에 적용할 디자인 팔레트 역할입니다.
+/// The role of the design palette to be applied to the profile row background.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ProfileRowSurfaceRole {
-    /// 선택되지 않은 목록 행의 기본 표면입니다.
+    /// The default surface role for an unselected list row.
     Neutral,
-    /// 네이티브 목록 선택이 적용된 올라온 표면입니다.
+    /// The surfaced role for native list selection being applied.
     Selected,
 }
 
-/// owner-draw 프로필 행에 전달할 순수 시각 상태입니다.
+/// The pure visual state to be passed to the owner-draw profile row.
 ///
-/// 색상 자체나 GDI 핸들을 보관하지 않으며, 네이티브 선택·포커스와 표시 모델의 typed usage 및
-/// 텍스트 표식 여부만 담습니다.
+/// Does not store the DC brush color or the GDI handle itself, but only contains typed usage of
+/// native selection and focus, and text marking status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ProfileRowVisualState {
     surface: ProfileRowSurfaceRole,
@@ -1461,11 +1509,17 @@ struct ProfileRowVisualState {
     focused: bool,
 }
 
-/// 프로필 표시 모델과 네이티브 항목 상태를 owner-draw 결정으로 변환합니다.
+/// Transforms the profile row visual model and native item state into an owner-draw decision. This
+/// function does not create an indicator if the login state is required or the percent/status pair
+/// is incomplete. Valid percent values are limited to 100 to prevent exceeding the width of the row
+/// even when damaged external input is present. The function does not parse strings or modify the
+/// global `UsageLevel` policy.
 ///
-/// 로그인 필요 상태 또는 percent/status 쌍이 불완전한 상태에는 진행 표시를 만들지 않습니다.
-/// 유효한 percent는 손상된 외부 입력에도 행 너비를 넘지 않도록 100으로 제한합니다. 함수는
-/// 문자열을 파싱하거나 전역 `UsageLevel` 정책을 변경하지 않습니다.
+/// Progress indicators are not created for login-required states or percent/status pairs that are
+/// incomplete.
+/// Valid percent values are limited to 100 to prevent them from exceeding the line width even when
+/// encountering damaged external input. The function does not parse strings or modify the global
+/// `UsageLevel` policy.
 fn profile_row_visual_state(
     profile: &UsageProfileView,
     selected: bool,
@@ -1492,10 +1546,12 @@ fn profile_row_visual_state(
     }
 }
 
-/// 반투명 대화 상자 색상을 불투명 행 표면 위의 Win32 `COLORREF`로 합성합니다.
+/// The transparent dialog box color is composited with the transparent line surface using the Win32
+/// `COLORREF` .
 ///
-/// `foreground.opacity`를 각 BGR 채널에 동일하게 적용하며 반환값은 GDI solid brush에 바로
-/// 전달할 수 있는 불투명 색상입니다. 함수는 부동소수점이나 외부 상태를 사용하지 않습니다.
+/// `foreground.opacity` is applied equally to each BGR channel, resulting in an opaque color that
+/// can be directly passed to the GDI solid brush. The function does not use floating-point numbers
+/// or external state.
 fn composite_dialog_color(foreground: DialogColor, background: DialogColor) -> u32 {
     let alpha = u32::from(foreground.opacity);
     let inverse = u32::from(u8::MAX) - alpha;
@@ -1507,10 +1563,18 @@ fn composite_dialog_color(foreground: DialogColor, background: DialogColor) -> u
     blend(0) | (blend(8) << 8) | (blend(16) << 16)
 }
 
-/// 프로필 행의 선택 상태에 대응하는 불투명 Win32 표면색을 반환합니다.
+/// Layouts the first line of the profile row, taking into account the actual width of the role
+/// marker. The remaining area is assigned to the name. If the width is extremely narrow, the marker
+/// is prioritized, and the name area is reduced to 0 to prevent the role meaning from being
+/// combined with the name substring.
 ///
-/// 일반 행은 기본 배경, 선택 행은 파란 선택 면을 사용합니다. 파란 선택선과 사용량 상태색의
-/// 의미를 분리하며 GDI 자원을 만들거나 외부 상태를 변경하지 않습니다.
+/// Separates the GDI state changes and stock fallback for the owner-draw row into observable
+/// boundaries. The implementation must save and restore the entire DC state for each drawing
+/// attempt, apply and restore DC brush color, apply and restore text state, and use the system
+/// color brush and built-in `DEFAULT_GUI_FONT` . The detailed recovery is the best attempt for
+/// deterministic cleanup, and the safety of subsequent drawing depends only on the overall
+/// checkpoint recovery result. Test implementations inject failure points deterministically without
+/// an actual HDC.
 fn profile_row_surface_color(palette: DialogPalette, role: ProfileRowSurfaceRole) -> u32 {
     match role {
         ProfileRowSurfaceRole::Neutral => palette.background.colorref,
@@ -1518,10 +1582,13 @@ fn profile_row_surface_color(palette: DialogPalette, role: ProfileRowSurfaceRole
     }
 }
 
-/// 프로필 행 콘텐츠에 대화상자 공통 바깥 여백을 현재 DPI로 적용합니다.
+/// Stores and restores the entire DC brush and text state, applies and restores DC brush color,
+/// applies and restores text state, and uses the system color brush and built-in `DEFAULT_GUI_FONT`
+/// . The detailed recovery is the best attempt for deterministic cleanup, and the safety of
+/// subsequent drawing depends only on the overall checkpoint recovery result.
 ///
-/// `dpi`가 96보다 작으면 공통 스케일 규칙에 따라 96 DPI로 보정하며, 반환값은 owner-draw
-/// 행의 텍스트와 진행 표시가 사용하는 물리 픽셀 단위 좌우 여백입니다.
+/// `dpi` is scaled to 96 DPI if it is less than 96. The returned value is the physical pixel left
+/// and right padding used by the owner-draw line text and progress indicator.
 fn profile_row_content_padding(dpi: u32) -> i32 {
     scale_logical(crate::windows::design::OUTER_PADDING, dpi)
 }
@@ -1532,11 +1599,15 @@ struct ProfileRowFirstLineLayout {
     markers: Option<LogicalRect>,
 }
 
-/// 첫 줄에서 역할 표식의 실제 폭을 먼저 확보하고 남은 영역만 이름에 배정합니다.
+/// Recovers to a minimal row by drawing the system color and stock font if custom path drawing
+/// fails. The `paint_profile_row_with_fallback` function is used to draw the custom path brush,
+/// fill, text, focus, or detailed state recovery error.
 ///
-/// `line`과 `marker_width`는 현재 DPI의 물리 픽셀입니다. LTR에서는 표식을 오른쪽에,
-/// RTL에서는 왼쪽에 두며 이름과 표식 사이에 DPI 배율 간격을 둡니다. 폭이 극단적으로 좁으면
-/// 표식을 우선하고 이름 영역을 0까지 줄여 역할 의미가 이름 말줄임에 함께 사라지지 않게 합니다.
+/// `line` and `marker_width` are the physical pixels of the current DPI. In LTR, the marker is
+/// positioned to the right, and in RTL, it is positioned to the left, with DPI-scaled spacing
+/// between the name and the marker. If the width is extremely narrow, the marker is prioritized,
+/// and the name area is reduced to 0 to prevent the abbreviation of the name from disappearing
+/// together with the line.
 fn profile_row_first_line_layout(
     line: LogicalRect,
     marker_width: i32,
@@ -1587,12 +1658,16 @@ enum ProfileRowTextStage {
     Fallback,
 }
 
-/// owner-draw 행의 GDI 상태 변경과 stock fallback을 관찰 가능한 경계로 분리합니다.
+/// Draws the profile row, using the current DPI and palette, and recovers to the stock GDI if
+/// custom path drawing fails. The `item.hDC` and `item.rcItem` must be within the range allowed by
+/// Windows for the current drawing callback. The caller must end all Rust borrows to the dialog box
+/// state and all GDI calls before drawing the GDI call.
 ///
-/// 구현은 각 그리기 시도마다 전체 DC 상태를 저장·복원하고, DC brush 색 적용·복원, 텍스트 상태
-/// 적용·역순 복원, 시스템 색 brush 및 빌린 `DEFAULT_GUI_FONT` 사용을 보장해야 합니다. 세부 복원은
-/// 결정적 정리를 위한 최선의 시도이며, 후속 그리기의 안전 여부는 전체 체크포인트 복원 결과로만
-/// 판단합니다. 테스트 구현은 실제 HDC 없이 각 실패 지점을 결정적으로 주입합니다.
+/// The implementation must save and restore the entire DC state on each drawing attempt, restore
+/// the DC brush color and state, restore the text state in reverse order, and ensure the use of the
+/// `DEFAULT_GUI_FONT` . Detailed restoration is the best attempt for deterministic cleanup, and the
+/// safety of subsequent drawing depends only on the result of the overall checkpoint restoration.
+/// Test implementations inject failure points deterministically without a real HDC.
 trait ProfileRowPaintBackend {
     fn save_dc_checkpoint(&mut self) -> io::Result<i32>;
     fn restore_dc_checkpoint(&mut self, checkpoint: i32) -> io::Result<()>;
@@ -1624,10 +1699,11 @@ struct WindowsProfileRowPaintBackend {
 }
 
 impl WindowsProfileRowPaintBackend {
-    /// 현재 `WM_DRAWITEM` HDC를 빌리고 stock DC brush 핸들을 보관합니다.
+    /// The current `WM_DRAWITEM` HDC is created and the stock DC brush handle is stored.
     ///
-    /// stock 객체의 소유권을 취하지 않으며 null stock brush는 custom fill 실패로 전달되어
-    /// 시스템 색 brush fallback이 계속 시도됩니다.
+    /// Unsafe fn new(dc: HDC) -> Self: stock object ownership is not taken, and the null stock
+    /// brush is passed to custom fill failure, and the system color brush fallback is continuously
+    /// attempted. The function does not use floating-point numbers or external state.
     unsafe fn new(dc: HDC) -> Self {
         Self {
             dc,
@@ -2115,12 +2191,15 @@ fn paint_profile_row_fallback<B: ProfileRowPaintBackend>(
     painted.and(restored)
 }
 
-/// 한 번의 행 그리기를 전체 HDC 체크포인트 안에서 실행하고 DC 안전 여부를 판정합니다.
+/// Paint_profile_row_checkpointed<B, F>(backend: &mut B, paint: F) -> io::Result<bool>: `paint`
+/// fails, the internal recovery steps are executed first, and the checkpoint is recovered before
+/// the fallback is attempted.
 ///
-/// `paint`가 실패해도 내부의 세부 복원 절차가 먼저 실행된 뒤 체크포인트를 복원합니다.
-/// `Ok(true)`는 그리기와 체크포인트 복원이 모두 성공했음을, `Ok(false)`는 그리기는 실패했지만
-/// 체크포인트 복원이 성공해 다른 경로를 안전하게 시도할 수 있음을 뜻합니다. `SaveDC` 또는
-/// `RestoreDC`에 해당하는 경계 호출이 실패하면 HDC 상태를 신뢰할 수 없으므로 오류를 반환합니다.
+/// Even if `paint` fails, the internal detailed restore procedure is executed first, and then the
+/// checkpoint is restored. `Ok(true)` indicates that drawing and checkpoint restoration have both
+/// succeeded, while `Ok(false)` indicates that drawing has failed but checkpoint restoration has
+/// succeeded, allowing other paths to safely attempt them. If calls corresponding to `SaveDC` or
+/// `RestoreDC` fail, the HDC state cannot be trusted, and an error is returned.
 fn paint_profile_row_checkpointed<B, F>(backend: &mut B, paint: F) -> io::Result<bool>
 where
     B: ProfileRowPaintBackend,
@@ -2132,13 +2211,16 @@ where
     Ok(painted.is_ok())
 }
 
-/// 사용자 지정 행 렌더링이 실패하면 시스템 색과 stock 글꼴의 최소 렌더링으로 복구합니다.
+/// Unsafe fn draw_profile_row: The profile flow passes the actual message path to the profile flow
+/// as an observable boundary for display. The test backend observes paths and results mapping, and
+/// the product backend calls the existing centered `MessageBoxW` boundary.
 ///
-/// custom 경로의 brush 적용, 채우기, 텍스트, focus 또는 세부 상태 복원 오류는 전체 DC 체크포인트가
-/// 복원된 경우에만 fallback으로 전달됩니다. 각 경로는 독립된 체크포인트를 사용하며, 두 경로 중
-/// 하나가 모든 그리기와 체크포인트 복원을 끝낸 경우에만 `true`를 반환합니다. 체크포인트 저장 또는
-/// 복원이 실패하면 HDC 상태를 신뢰하지 않고 즉시 `false`를 반환하므로 `WM_DRAWITEM` 호출자는
-/// 안전하지 않은 owner-draw 행을 처리했다고 잘못 보고하지 않습니다.
+/// Custom brush application, fill, text, focus, or detailed state restore errors are only passed as
+/// a fallback when the entire DC checkpoint has been restored. Each path uses an independent
+/// checkpoint, and only if one of the two paths completes all drawing and checkpoint restoration,
+/// it returns `true` . If checkpoint saving or restoring fails, the HDC state is not trusted and
+/// `false` is immediately returned, so the `WM_DRAWITEM` caller does not incorrectly report that it
+/// has handled unsafe owner-draw.
 #[allow(clippy::too_many_arguments)]
 fn paint_profile_row_with_fallback<B: ProfileRowPaintBackend>(
     backend: &mut B,
@@ -2165,19 +2247,20 @@ fn paint_profile_row_with_fallback<B: ProfileRowPaintBackend>(
     }
 }
 
-/// owner-draw 프로필 행을 현재 DPI와 팔레트에 맞춰 그리고 실패 시 stock GDI로 복구합니다.
+/// The function does not use floating-point numbers or external state.
 ///
-/// `item`은 현재 `WM_DRAWITEM` 메시지가 제공한 살아 있는 listbox 항목이어야 합니다.
-/// `profile`, `copy`, `accessible_text`는 표시 전용 소유 복사본이며 `visuals`는 대화 상자
-/// 자원에서 미리 복사한 스냅샷입니다. 함수는 문자열을 파싱하지 않고 typed usage 쌍이 있을
-/// 때만 진행 표시를 그리며, custom 경로 실패 시 전체 접근성 문자열로 최소 행을 다시 그립니다.
+/// The `item` must be the currently provided live listbox item for the `WM_DRAWITEM` message.
+/// `profile` , `copy` , `accessible_text` are read-only copies of the owned usage, and `visuals` is
+/// a snapshot copied from the dialog source. The function only proceeds with rendering progress if
+/// a typed usage pair exists, and does not parse strings. In case of a custom path failure, the
+/// minimum row is redrawn using the full accessibility string.
 ///
 /// # Safety
 ///
-/// `item.hDC`와 `item.rcItem`은 Windows가 현재 그리기 콜백에 허용한 범위여야 합니다. 호출자는
-/// 동기 GDI 호출 전에 대화 상자 상태와 자원 객체의 모든 Rust borrow를 끝내야 합니다. 각 custom 및
-/// fallback 시도는 별도의 `SaveDC`/`RestoreDC` 경계 안에서 실행되며, 경계 복원 실패 뒤에는 해당
-/// HDC로 추가 그리기를 시도하지 않습니다.
+/// `item.hDC` and `item.rcItem` must be valid for the current Windows draw callback. The caller
+/// must end all Rust borrows of the dialog state and resource objects before making synchronous GDI
+/// calls. Each custom and fallback draw attempt has its own `SaveDC` /`RestoreDC` boundary. If
+/// restoring the device context fails, no further drawing is attempted on that HDC.
 unsafe fn draw_profile_row(
     item: &DRAWITEMSTRUCT,
     profile: &UsageProfileView,
@@ -2214,10 +2297,10 @@ unsafe fn draw_profile_row(
     }
 }
 
-/// 프로필 흐름이 선택한 메시지 경로를 실제 표시 경계로 전달합니다.
+/// The function does not use floating-point numbers or external state.
 ///
-/// 테스트 백엔드는 Win32 UI를 열지 않고 경로와 결과 매핑을 관찰하며, 제품 백엔드는 기존
-/// 가운데 배치 `MessageBoxW` 경계를 호출합니다.
+/// Test backends observe path and result mappings without opening a Win32 UI, while product
+/// backends call the existing centered `MessageBoxW` boundary.
 trait ProfileMessagePresenter {
     fn present(
         &mut self,
@@ -2240,8 +2323,8 @@ impl ProfileMessagePresenter for CenteredProfileMessagePresenter {
         title: &str,
         style: MESSAGEBOX_STYLE,
     ) -> io::Result<MESSAGEBOX_RESULT> {
-        // SAFETY: 제품 호출자는 기존과 동일하게 살아 있는 모달 소유자 또는 0 핸들을 전달하며,
-        // presenter는 입력 문자열을 공통 경계에서 UTF-16 소유 버퍼로 복사합니다.
+        // SAFETY: Production callers pass a live modal owner or a zero handle as before. The
+        // presenter copies the input strings into owned UTF-16 buffers at the shared entry point.
         unsafe { show_profile_message(route, owner, message, title, style, self.0) }
     }
 }
@@ -2298,22 +2381,23 @@ impl Drop for ModalWindowGuard {
 }
 
 thread_local! {
-    /// 현재 UI 스레드에서 다음 프로필 `MessageBoxW` 활성화가 소비할 작업 영역입니다.
+    /// The current UI thread consumes the work area for the next `MessageBoxW` profile, named
+    /// "CenteredMessageBoxRequest".
     static CENTERED_MESSAGE_BOX_REQUEST: RefCell<CenteredMessageBoxRequestState> =
         RefCell::new(CenteredMessageBoxRequestState::default());
 }
 
-/// 한 번의 프로필 `MessageBoxW` 호출에만 적용되는 현재 스레드 CBT 훅입니다.
+/// This is a current thread CBT hook, applicable only to a single `MessageBoxW` call for a profile.
 ///
-/// 생성 시 이전 스레드 로컬 요청을 값으로 저장하며, 소멸 시 훅 해제 성공 여부와 관계없이 그
-/// 요청을 복원합니다. 따라서 중첩 호출도 바깥쪽 요청을 잃지 않습니다.
+/// Upon creation, it stores the previous thread's local request as a value, and restores that
+/// request regardless of the hook's deallocation; this prevents lost state even with nested calls.
 trait CenteredMessageBoxHookBackend {
     type Hook;
 
-    /// 현재 스레드에 CBT 훅을 설치하고 소유권을 나타내는 핸들을 반환합니다.
+    /// Installs the current self and returns a handle representing the hook's ownership.
     fn install(&mut self) -> Option<Self::Hook>;
 
-    /// 이 백엔드가 설치한 훅을 정확히 한 번 해제합니다.
+    /// This hook must be unhooked exactly once by the caller.
     fn unhook(&mut self, hook: Self::Hook);
 }
 
@@ -2323,7 +2407,8 @@ impl CenteredMessageBoxHookBackend for WindowsCenteredMessageBoxHookBackend {
     type Hook = HHOOK;
 
     fn install(&mut self) -> Option<Self::Hook> {
-        // SAFETY: 정적 콜백을 현재 호출 스레드에만 연결하며 모듈 간 훅을 설치하지 않습니다.
+        // SAFETY: The static callback is attached only to the calling thread. No cross-module hook
+        // is installed.
         unsafe {
             SetWindowsHookExW(
                 WH_CBT,
@@ -2336,7 +2421,7 @@ impl CenteredMessageBoxHookBackend for WindowsCenteredMessageBoxHookBackend {
     }
 
     fn unhook(&mut self, hook: Self::Hook) {
-        // SAFETY: `hook`은 같은 백엔드가 성공적으로 설치해 가드에 넘긴 핸들입니다.
+        // SAFETY: `hook` is the handle this backend successfully installed and passed to the guard.
         unsafe {
             let _ = UnhookWindowsHookEx(hook);
         }
@@ -2352,19 +2437,21 @@ struct CenteredMessageBoxHookGuard<
 }
 
 impl CenteredMessageBoxHookGuard<WindowsCenteredMessageBoxHookBackend> {
-    /// 이미 해석한 작업 영역을 설치하고 현재 스레드에만 CBT 훅을 연결합니다.
+    /// Installs the interpreted work area and connects the current thread to the CBT hook.
     ///
-    /// 훅 설치나 스레드 로컬 접근이 실패하면 요청을 남기지 않고 `None`을 반환합니다. 호출자는
-    /// 이 경우에도 `MessageBoxW`를 호출해 Windows 기본 배치를 유지해야 합니다.
+    /// If hook installation or thread local access fails, it does not leave a request and returns
+    /// `None` . The caller must maintain the default Windows behavior in this case, calling
+    /// `MessageBoxW` .
     fn install(work_area: DialogWorkArea) -> Option<Self> {
         Self::install_with_backend(work_area, WindowsCenteredMessageBoxHookBackend)
     }
 }
 
 impl<B: CenteredMessageBoxHookBackend> CenteredMessageBoxHookGuard<B> {
-    /// 작업 영역 요청과 주입된 훅 백엔드를 하나의 RAII 수명으로 묶습니다.
+    /// Bundles the work area request and the injected backend into a single RAII lifetime.
     ///
-    /// 백엔드 설치 실패 시 새 요청을 남기지 않고 이전 스레드 로컬 값을 즉시 복원합니다.
+    /// If the backend installation fails, it immediately restores the previous thread's local value
+    /// without leaving a new request.
     fn install_with_backend(work_area: DialogWorkArea, mut backend: B) -> Option<Self> {
         let request = CenteredMessageBoxRequest::new(work_area);
         let previous_request = CENTERED_MESSAGE_BOX_REQUEST.with(|state| {
@@ -2403,12 +2490,13 @@ impl<B: CenteredMessageBoxHookBackend> Drop for CenteredMessageBoxHookGuard<B> {
     }
 }
 
-/// 현재 스레드의 첫 `HCBT_ACTIVATE` 요청을 소비해 프로필 메시지 상자를 가운데로 옮깁니다.
+/// Consumes the first `HCBT_ACTIVATE` request on the current thread to center the profile message
+/// box.
 ///
 /// # Safety
 ///
-/// Windows가 `WH_CBT` 훅 계약에 따라 호출해야 합니다. 콜백 내부 작업은 패닉 경계로 감싸 FFI
-/// 밖으로 언와인드하지 않으며, 모든 코드 경로에서 다음 훅을 호출합니다.
+/// Windows must call this function according to the `WH_CBT` hook contract. The callback catches
+/// panics before they unwind across the FFI boundary and calls the next hook on every code path.
 unsafe extern "system" fn centered_message_box_hook(
     code: i32,
     wparam: WPARAM,
@@ -2420,22 +2508,24 @@ unsafe extern "system" fn centered_message_box_hook(
         }
         let request = consume_centered_message_box_request();
         if let Some(request) = request {
-            // SAFETY: `HCBT_ACTIVATE`의 `wparam`은 활성화되는 창의 HWND 값입니다. 요청은 여기서
-            // 이미 값으로 소비되어 중첩 메시지 루프에 Rust 참조를 유지하지 않습니다.
+            // SAFETY: For `HCBT_ACTIVATE` , `wparam` contains the HWND of the window being
+            // activated. The request has already been consumed by value, so no Rust references are
+            // held across a nested message loop.
             unsafe {
                 center_window_in_work_area(HWND(wparam.0 as *mut c_void), request.work_area);
             }
         }
     }));
 
-    // SAFETY: Win32 훅 계약상 처리 여부와 관계없이 체인의 다음 훅으로 원래 인자를 전달합니다.
+    // SAFETY: The Win32 hook contract requires passing the original arguments to the next hook,
+    // whether or not this hook handled the message.
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
-/// 현재 스레드의 가운데 배치 요청을 정확히 한 번 값으로 소비합니다.
+/// Consumes the exact single value of the centered message box request on the current thread.
 ///
-/// 훅 콜백과 테스트 가능한 RAII 생명주기가 같은 스레드 로컬 전이를 사용하며, 재진입 중 이미
-/// 빌린 상태이면 창 이동을 포기하고 `None`을 반환합니다.
+/// The hook callback and the testable RAII lifecycle use the same thread local transition, and if
+/// re-entered with already built state, the window move is abandoned and `None` is returned.
 fn consume_centered_message_box_request() -> Option<CenteredMessageBoxRequest> {
     CENTERED_MESSAGE_BOX_REQUEST.with(|state| {
         state
@@ -2445,15 +2535,16 @@ fn consume_centered_message_box_request() -> Option<CenteredMessageBoxRequest> {
     })
 }
 
-/// 지정한 기준에 맞는 모니터 작업 영역의 가운데로 창을 이동합니다.
+/// Centers the window to the center of the specified monitor work area.
 ///
-/// 배치에 필요한 Win32 조회나 이동이 실패하면 창의 기존 기본 위치를 유지합니다. 첫 이동 뒤 DPI
-/// 전환으로 외곽 크기가 달라진 경우에만 한 번 더 이동하며, 창 크기나 Z 순서는 바꾸지 않습니다.
+/// If the placement requires a Win32 query or move fails, the window retains its original default
+/// position. Only once after a DPI change, the window is adjusted, and window size or Z order are
+/// not changed.
 ///
 /// # Safety
 ///
-/// `dialog`는 호출 동안 유효한 최상위 창이어야 합니다. 이 함수는 창 핸들을 소유하지 않고 파괴하지
-/// 않으며, 실패를 호출자에게 전파하지 않습니다.
+/// `dialog` must be a valid top-level window throughout the call. The function does not own or
+/// destroy the window handle and does not report failures to the caller.
 unsafe fn center_window(dialog: HWND, anchor: DialogMonitorAnchor) {
     let Some(work_area) = dialog_work_area(anchor) else {
         return;
@@ -2461,12 +2552,13 @@ unsafe fn center_window(dialog: HWND, anchor: DialogMonitorAnchor) {
     center_window_in_work_area(dialog, work_area);
 }
 
-/// 미리 해석한 작업 영역 가운데로 창을 옮기며 DPI 변화로 크기가 바뀐 경우 한 번 보정합니다.
+/// Centers the interpreted work area to the center of the work area, correcting for DPI changes
+/// that may have altered the size.
 ///
 /// # Safety
 ///
-/// `dialog`는 호출 시점에 유효한 최상위 창이어야 합니다. 조회나 이동 실패는 기존 창 위치를
-/// 보존하며 호출자에게 전파하지 않습니다.
+/// `dialog` must be a valid top-level window when called. If querying or moving the window fails,
+/// the current position is preserved and the failure is not reported to the caller.
 unsafe fn center_window_in_work_area(dialog: HWND, work_area: DialogWorkArea) {
     let Some(initial_size) = live_window_size(dialog) else {
         return;
@@ -2481,10 +2573,10 @@ unsafe fn center_window_in_work_area(dialog: HWND, work_area: DialogWorkArea) {
     }
 }
 
-/// 기준 정책에서 실제 모니터의 작업 영역을 안전하게 읽습니다.
+/// Reads the center of the actual monitor work area safely according to the criteria.
 ///
-/// 소유자 기준이 더 이상 유효하지 않으면 커서 모니터를 사용하고, 모니터 정보를 읽지 못하면 `None`을
-/// 반환해 호출자가 기존 창 위치를 유지하게 합니다.
+/// If the criteria is no longer valid, the cursor monitor is used, and if the monitor information
+/// cannot be read, `None` is returned to allow the caller to maintain the original window position.
 unsafe fn dialog_work_area(anchor: DialogMonitorAnchor) -> Option<DialogWorkArea> {
     let monitor = match anchor {
         DialogMonitorAnchor::Cursor => cursor_monitor(),
@@ -2520,10 +2612,11 @@ unsafe fn dialog_work_area(anchor: DialogMonitorAnchor) -> Option<DialogWorkArea
     ))
 }
 
-/// 현재 창이 실제로 놓인 목적지 모니터의 작업 영역을 반환합니다.
+/// Returns the actual destination monitor's work area where the current window is located.
 ///
-/// DPI suggested RECT를 적용한 뒤 호출하면 소유자나 커서가 아니라 이동된 창 자체의 모니터를
-/// 기준으로 합니다. 조회 실패는 `None`으로 안전하게 대체됩니다.
+/// When DPI suggestion RECT is applied, the target is the monitor of the window itself, rather than
+/// the cursor or owner, as determined by the applied RECT. Failure to retrieve the information
+/// safely returns `None` .
 unsafe fn dialog_window_work_area(dialog: HWND) -> Option<DialogWorkArea> {
     let monitor = MonitorFromWindow(dialog, MONITOR_DEFAULTTONEAREST);
     if monitor == Default::default() {
@@ -2544,7 +2637,8 @@ unsafe fn dialog_window_work_area(dialog: HWND) -> Option<DialogWorkArea> {
     ))
 }
 
-/// 현재 커서 위치의 가장 가까운 모니터를 찾고, 조회 실패 시 기본 모니터를 사용합니다.
+/// Finds the nearest monitor to the current cursor position and, if retrieval fails, uses the
+/// default monitor.
 unsafe fn cursor_monitor() -> windows::Win32::Graphics::Gdi::HMONITOR {
     let mut point = POINT::default();
     if GetCursorPos(&mut point).is_ok() {
@@ -2556,10 +2650,10 @@ unsafe fn cursor_monitor() -> windows::Win32::Graphics::Gdi::HMONITOR {
     MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY)
 }
 
-/// 창의 현재 외곽 크기를 읽어 배치에 사용할 수 있는지 확인합니다.
+/// Reads the current outer size of the window to verify if it can be used for layout.
 ///
-/// 유효하지 않은 핸들, 조회 실패, 0 이하의 크기는 `None`으로 변환해 소유자 기준을 커서 기준으로
-/// 안전하게 되돌릴 수 있게 합니다.
+/// If an invalid handle, retrieval failure, or a size less than or equal to zero is encountered,
+/// the value is converted to `None` to ensure safe handling based on the cursor criteria.
 unsafe fn live_window_size(window: HWND) -> Option<DialogWindowSize> {
     if window == HWND::default() || !IsWindow(Some(window)).as_bool() {
         return None;
@@ -2578,10 +2672,11 @@ unsafe fn live_window_size(window: HWND) -> Option<DialogWindowSize> {
     ))
 }
 
-/// 프로필 메시지 상자가 사용할 모니터 작업 영역을 호출 전에 결정합니다.
+/// Determines the monitor work area that the profile message box should use before calling.
 ///
-/// 보이고 크기가 유효한 소유자만 소유자 모니터를 선택하며, 숨김 창, 0 핸들, 잘못된 창,
-/// 조회 실패는 커서 모니터 정책으로 대체합니다. 최종 모니터 정보 실패는 `None`입니다.
+/// Only valid owner windows with a visible size select their owner monitor, while failures such as
+/// hidden windows, zero handles, invalid windows, or retrieval failures are handled by using the
+/// cursor monitor policy. A failure in the final monitor information returns `None` .
 unsafe fn profile_message_work_area(owner: HWND) -> Option<DialogWorkArea> {
     let owner_size = if owner != HWND::default() && IsWindowVisible(owner).as_bool() {
         live_window_size(owner)
@@ -2591,9 +2686,11 @@ unsafe fn profile_message_work_area(owner: HWND) -> Option<DialogWorkArea> {
     dialog_work_area(add_profile_dialog_monitor_anchor(owner, owner_size))
 }
 
-/// 현재 외곽 크기를 보존한 채 창의 좌상단을 작업 영역 가운데로 옮깁니다.
+/// Preserves the current outer size while moving the window's top-left corner to the center of the
+/// work area.
 ///
-/// `SetWindowPos` 실패는 무시해 창 생성이나 프로필 작업을 중단하지 않습니다.
+/// Ignores `SetWindowPos` failures, preventing window creation or profile operations from being
+/// interrupted.
 unsafe fn move_window_to_center(
     dialog: HWND,
     work_area: DialogWorkArea,
@@ -2719,10 +2816,11 @@ pub(super) unsafe fn show_profile_manager_owned(
     Ok(state.interaction.take_result())
 }
 
-/// 활성 프로필 관리자를 소유자로 사용해 프로필 이름 추가 입력창을 표시합니다.
+/// Uses the active profile manager as the owner to display the profile name input prompt.
 ///
-/// `can_add`가 거짓이면 창을 만들지 않고 `None`을 반환합니다. 호출자는 유효한 관리자 HWND를
-/// 전달해야 하며, 반환 작업은 검증된 UI 의도일 뿐 파일·설정·로그인 I/O를 수행하지 않습니다.
+/// If `can_add` is false, the window is not created and `None` is returned. The caller must provide
+/// a valid manager HWND, and the return operation should only validate the UI intent, not perform
+/// file, settings, or login I/O.
 pub(super) unsafe fn show_add_profile_prompt_owned(
     owner: HWND,
     can_add: bool,
@@ -2798,10 +2896,12 @@ pub(super) unsafe fn show_add_profile_prompt_owned(
     Ok(state.result.take())
 }
 
-/// 지정 창이 살아 있는 동안 표준 모달 키보드 변환을 포함한 메시지 루프를 실행합니다.
+/// Runs the message loop, including standard modal keyboard conversion, while the designated window
+/// is alive.
 ///
-/// 스레드 종료 메시지를 소비하면 바깥 메시지 루프가 같은 종료 코드를 받을 수 있도록 다시
-/// 게시합니다. 창 수명과 소유자 복원은 호출자가 보유한 `ModalWindowGuard`가 담당합니다.
+/// If a thread termination message is consumed, the outer message loop is re-posted to ensure that
+/// the same exit code can be received by the outer loop. Window and owner lifetime are handled by
+/// the `ModalWindowGuard` held by the caller.
 unsafe fn run_modal_message_loop<F>(dialog: HWND, mut intercept: F) -> io::Result<()>
 where
     F: FnMut(&MSG) -> bool,
@@ -2862,10 +2962,10 @@ unsafe fn register_dialog_class(instance: HINSTANCE) -> io::Result<()> {
     Ok(())
 }
 
-/// 추가 입력창의 Win32 클래스를 현재 모듈에 한 번 등록합니다.
+/// Registers the Win32 class for the add dialog once in the current module.
 ///
-/// 같은 클래스가 이미 등록된 경우는 정상으로 처리하며, 그 밖의 등록 실패는 운영체제 오류로
-/// 반환합니다.
+/// Handles the case where the same class is already registered normally, and returns any
+/// registration failure as an operating system error.
 unsafe fn register_add_dialog_class(instance: HINSTANCE) -> io::Result<()> {
     let cursor = LoadCursorW(None, IDC_ARROW).map_err(win_error)?;
     let class = WNDCLASSW {
@@ -3008,9 +3108,10 @@ unsafe fn setup_controls(
     Ok(())
 }
 
-/// 공유 관리자 컨트롤 역할을 기존 Win32 명령 ID에 연결합니다.
+/// Connects the manager control ID to the existing Win32 command IDs.
 ///
-/// 위치와 크기는 반환하지 않으며 모든 기하는 `profile_manager_layout` 결과만 사용합니다.
+/// The location and size are not returned, and only the `profile_manager_layout` result is used for
+/// all inputs.
 fn manager_control_id(control: ProfileManagerControl) -> i32 {
     match control {
         ProfileManagerControl::AddBelowList => OPEN_ADD_ID,
@@ -3021,12 +3122,13 @@ fn manager_control_id(control: ProfileManagerControl) -> i32 {
     }
 }
 
-/// 목록 아래 `+` 컨트롤에 지역화된 설명 tooltip을 연결합니다.
+/// Attach a localized explanatory tooltip to the `+` control below the list.
 ///
-/// tooltip 컨트롤은 관리자 창이 소유하므로 관리자 파괴와 함께 정리됩니다. `TTM_ADDTOOLW`가
-/// 문자열 포인터를 참조하는 동안 버퍼가 이동하지 않도록 텍스트는 `DialogState`에 보관합니다.
-/// 등록이 실패하면 생성한 tooltip만 즉시 파괴하고 오류를 반환해 호출자의 모달 가드가 나머지
-/// 부분 생성 상태를 정리하게 합니다.
+/// The tooltip control is owned by the manager window, so it is cleaned up along with the manager.
+/// The text is stored in the `DialogState` to prevent it from being moved during `TTM_ADDTOOLW`
+/// referencing the current HWND and to ensure automatic subclassing flags are maintained. If
+/// registration fails, the immediately destroyed tooltip and the caller's modal guard cleans up the
+/// remaining creation state.
 unsafe fn create_add_control_tooltip(
     dialog: HWND,
     instance: HINSTANCE,
@@ -3075,10 +3177,10 @@ unsafe fn create_add_control_tooltip(
     Ok(())
 }
 
-/// 추가 컨트롤 tooltip이 사용할 방향 및 연결 플래그를 선택합니다.
+/// Selects the direction and connection flags for the additional control tooltip.
 ///
-/// 아랍어는 Windows tooltip 자체가 오른쪽에서 왼쪽으로 읽도록 `TTF_RTLREADING`을 더하고,
-/// 다른 언어는 기존 HWND 식별자 및 자동 서브클래싱 플래그만 유지합니다.
+/// For Arabic, `TTF_RTLREADING` is added to the Windows tooltip to make it read from right to left,
+/// while other languages maintain the existing HWND identifier and automatic subclassing flags.
 fn add_control_tooltip_flags(language: Language) -> windows::Win32::UI::Controls::TOOLTIP_FLAGS {
     let flags = TTF_IDISHWND | TTF_SUBCLASS;
     if language == Language::Arabic {
@@ -3088,10 +3190,10 @@ fn add_control_tooltip_flags(language: Language) -> windows::Win32::UI::Controls
     }
 }
 
-/// 추가 입력창의 이름 필드와 명시적인 추가·취소 버튼을 생성합니다.
+/// Creates the name field and explicit add/cancel buttons for the additional input dialog.
 ///
-/// 일부 컨트롤 생성이 실패하면 오류를 반환하며, 호출자의 모달 가드가 이미 생성된 자식과 창을
-/// 함께 정리합니다.
+/// If some control creation fails, an error is returned, and the caller's modal guard cleans up any
+/// already created children and the window.
 unsafe fn setup_add_dialog_controls(
     dialog: HWND,
     instance: HINSTANCE,
@@ -3192,7 +3294,7 @@ unsafe extern "system" fn dialog_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if message == WM_NCCREATE {
-        // SAFETY: WM_NCCREATE는 CreateWindowExW가 전달한 CREATESTRUCTW 포인터를 보장합니다.
+        // SAFETY: WM_NCCREATE guarantees the CREATESTRUCTW pointer supplied by CreateWindowExW.
         let create = &*(lparam.0 as *const CREATESTRUCTW);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
     }
@@ -3265,7 +3367,8 @@ unsafe extern "system" fn dialog_proc(
         }
         WM_COMMAND => {
             if manager_accepts_commands(hwnd, state) {
-                // SAFETY: 원시 포인터만 전달하며 중첩 메시지 루프 전후에 참조를 보관하지 않습니다.
+                // SAFETY: Only a raw pointer is passed. No reference is held across the nested
+                // message loop.
                 handle_command(hwnd, state, wparam);
             }
             LRESULT(0)
@@ -3281,13 +3384,15 @@ unsafe extern "system" fn dialog_proc(
     }
 }
 
-/// `WM_DRAWITEM`의 항목 identity를 표시 모델에 연결하고 owner-draw 행을 처리합니다.
+/// This function connects the item identity from `WM_DRAWITEM` to the model and handles owner-draw
+/// rows.
 ///
 /// # Safety
 ///
-/// `state`는 현재 관리자 HWND의 살아 있는 `DialogState`를 가리켜야 하고 `lparam`은 Windows가
-/// 전달한 `DRAWITEMSTRUCT`여야 합니다. 프로필, 문자열, 팔레트·폰트·DPI를 모두 복사한 뒤 상태
-/// borrow를 끝내므로 이어지는 동기 GDI 호출과 재진입 가능한 대화 상자 상태가 겹치지 않습니다.
+/// `state` must point to the live `DialogState` for the current manager HWND, and `lparam` must
+/// identify the `DRAWITEMSTRUCT` supplied by Windows. The code copies the profile, strings,
+/// palette, font, and DPI before ending the state borrow, so the synchronous GDI calls cannot
+/// reenter while the dialog state is borrowed.
 unsafe fn handle_profile_row_draw(state: *mut DialogState, lparam: LPARAM) -> LRESULT {
     if lparam.0 == 0 {
         return LRESULT(0);
@@ -3327,19 +3432,23 @@ unsafe fn handle_profile_row_draw(state: *mut DialogState, lparam: LPARAM) -> LR
     }
 }
 
-/// 현재 관리자 HWND와 순수 중첩 상태가 사용자 명령을 모두 허용하는지 확인합니다.
+/// This function verifies that the current window handle accepts commands and that all nested state
+/// calls allow user commands.
 ///
-/// 자식 모달 또는 메시지 상자가 소유자를 비활성화했거나 추가 입력창 전이가 진행 중이면 명령을
-/// 거부합니다. `state`는 `GWLP_USERDATA`에서 읽은 살아 있는 관리자 상태여야 합니다. 반환 전에
-/// 임시 공유 참조를 버리므로 이후 중첩 메시지 루프와 겹치지 않습니다.
+/// If a child modal or message box disables the owner or a new input transition is in progress,
+/// commands are rejected. The `state` must be the live manager state read from `GWLP_USERDATA` .
+/// The temporary shared reference is discarded before returning, preventing overlap with subsequent
+/// message loops.
 unsafe fn manager_accepts_commands(hwnd: HWND, state: *mut DialogState) -> bool {
     IsWindowEnabled(hwnd).as_bool() && (*state).interaction.accepts_manager_commands()
 }
 
-/// 현재 추가 입력창이 활성화되어 있고 중첩 처리 없이 새 명령을 받을 수 있는지 확인합니다.
+/// This function executes an add dialog accepts commands with a single child transition and manages
+/// the result for the manager.
 ///
-/// `state`는 `GWLP_USERDATA`가 가리키는 살아 있는 모달 상태여야 합니다. 함수 안에서 만든 공유
-/// 참조는 즉시 버리므로 이후 경고 메시지 상자의 중첩 메시지 루프와 겹치지 않습니다.
+/// The `state` must be the live modal state pointed to by `GWLP_USERDATA` . References created
+/// within the function are immediately dropped, so they do not overlap with subsequent warning
+/// message box nested message loops.
 unsafe fn add_dialog_accepts_commands(hwnd: HWND, state: *mut AddDialogState) -> bool {
     IsWindowEnabled(hwnd).as_bool() && (*state).interaction.accepts_commands()
 }
@@ -3351,7 +3460,7 @@ unsafe extern "system" fn add_dialog_proc(
     lparam: LPARAM,
 ) -> LRESULT {
     if message == WM_NCCREATE {
-        // SAFETY: WM_NCCREATE는 CreateWindowExW가 전달한 CREATESTRUCTW 포인터를 보장합니다.
+        // SAFETY: WM_NCCREATE guarantees the CREATESTRUCTW pointer supplied by CreateWindowExW.
         let create = &*(lparam.0 as *const CREATESTRUCTW);
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, create.lpCreateParams as isize);
     }
@@ -3423,14 +3532,15 @@ unsafe extern "system" fn add_dialog_proc(
         }
         WM_COMMAND => {
             if add_dialog_accepts_commands(hwnd, state) {
-                // SAFETY: 원시 포인터만 전달하며 중첩 경고 전후에 Rust 참조를 보관하지 않습니다.
+                // SAFETY: Only a raw pointer is passed. No Rust reference is held across the nested
+                // warning dialog.
                 handle_add_dialog_command(hwnd, state, wparam);
             }
             LRESULT(0)
         }
         WM_CLOSE => {
             if add_dialog_accepts_commands(hwnd, state) {
-                // SAFETY: 상태 포인터는 WM_NCDESTROY 전까지 모달 호출의 Box에 의해 유지됩니다.
+                // SAFETY: The modal call's Box keeps the state pointer valid until WM_NCDESTROY.
                 cancel_add_dialog(hwnd, state);
             }
             LRESULT(0)
@@ -3440,11 +3550,13 @@ unsafe extern "system" fn add_dialog_proc(
     }
 }
 
-/// 관리자 명령을 처리하되 중첩 모달 호출을 가로질러 Rust 참조를 보관하지 않습니다.
+/// This function processes manager commands without retaining Rust references across nested modal
+/// calls.
 ///
-/// `state`는 관리자 모달 호출의 `Box<DialogState>`를 가리키며 `GWLP_USERDATA`가 제거되기 전의
-/// 같은 UI 스레드에서만 호출해야 합니다. 중첩 호출 전 필요한 값만 복사하고, 반환 후 새로
-/// 참조를 만들기 때문에 재진입 시 별칭 가능한 `&mut DialogState`가 남지 않습니다.
+/// `state` points to the modal manager call's `Box<DialogState>` . Call only on the same UI thread
+/// and before `GWLP_USERDATA` is cleared. Copy the needed values before nested calls and create
+/// fresh references afterward so no `&mut DialogState` that could be aliased remains live during
+/// reentry.
 unsafe fn handle_command(hwnd: HWND, state: *mut DialogState, wparam: WPARAM) {
     let control_id = (wparam.0 & 0xffff) as i32;
     let notification = ((wparam.0 >> 16) & 0xffff) as u32;
@@ -3505,10 +3617,12 @@ unsafe fn handle_command(hwnd: HWND, state: *mut DialogState, wparam: WPARAM) {
     }
 }
 
-/// 추가 입력창을 단일 자식 전이로 실행하고 결과를 관리자에 한 번 반영합니다.
+/// This function executes an add profile prompt with a single child transition and manages the
+/// result for the manager.
 ///
-/// 순수 상태를 먼저 `AddPromptActive`로 전환한 뒤 모든 Rust 참조를 버리고 중첩 메시지 루프에
-/// 진입합니다. 오류와 취소는 활성 관리자로 복귀하며, Add 결과만 관리자를 닫습니다.
+/// The state is first transitioned to `AddPromptActive` , all Rust references are discarded, and
+/// the message loop enters. Errors and cancellations return to the active manager, and the add
+/// result is only applied to the manager's close.
 unsafe fn open_add_profile_prompt(hwnd: HWND, state: *mut DialogState) {
     let (can_add, language) = {
         let state = &mut *state;
@@ -3541,10 +3655,11 @@ unsafe fn open_add_profile_prompt(hwnd: HWND, state: *mut DialogState) {
     }
 }
 
-/// 관리자 상태 참조를 보관하지 않고 이름 변경 입력을 검증합니다.
+/// This function validates rename label input without retaining manager state references.
 ///
-/// `state`는 모달 호출의 살아 있는 상태 포인터여야 하며, 경고 메시지 상자 전에 edit와 언어를
-/// 값으로 복사하고 검증 결과를 소유 값으로 변환합니다.
+/// The `state` pointer must point to a live state pointer of the modal call, and the edit and
+/// language values are copied and validated before the validation result is converted to the owner
+/// value.
 unsafe fn submit_rename_label(
     hwnd: HWND,
     state: *mut DialogState,
@@ -3559,9 +3674,11 @@ unsafe fn submit_rename_label(
     handle_manager_rename_result_with_presenter(action, hwnd, language, &mut presenter)
 }
 
-/// 관리자 이름 변경 결과를 그대로 반환하거나 검증 실패를 프로필 경고 경로로 표시합니다.
+/// This function returns the manager rename result or propagates validation failure to the profile
+/// warning path.
 ///
-/// `action`은 공용 프로필 검증을 이미 거친 결과이며, presenter 오류만 I/O 오류로 전파합니다.
+/// The `action` is a profile validation result already processed by the public profile validation,
+/// and only I/O errors are propagated to the presenter.
 fn handle_manager_rename_result_with_presenter<P: ProfileMessagePresenter>(
     action: Result<Option<ProfileDialogAction>, ProfileValidationError>,
     owner: HWND,
@@ -3583,10 +3700,12 @@ fn handle_manager_rename_result_with_presenter<P: ProfileMessagePresenter>(
     }
 }
 
-/// 삭제 확인 중 관리자 상태 참조를 보관하지 않고 확인 결과를 현재 선택에 적용합니다.
+/// This function does not retain manager state references and applies the confirmation result to
+/// the current selection.
 ///
-/// `state`는 모달 호출의 살아 있는 상태 포인터여야 합니다. 확인 전에 표시 이름과 언어만
-/// 복사하고, 중첩 메시지 상자가 닫힌 뒤 새 참조로 명령 가용성을 다시 확인합니다.
+/// The `state` pointer must point to a live state pointer of the modal call. Before confirmation,
+/// only the name and language are copied, and the reference is discarded after the nested message
+/// loop is closed, so a new reference is created to re-check command availability.
 unsafe fn submit_delete(
     hwnd: HWND,
     state: *mut DialogState,
@@ -3604,11 +3723,12 @@ unsafe fn submit_delete(
         .confirmed_command(ProfileDialogCommand::Delete, confirmed))
 }
 
-/// 추가 입력창의 명시적 추가 또는 취소 명령을 원시 상태 포인터로 처리합니다.
+/// This function handles the add dialog command with a single child transition and manages the
+/// result for the manager.
 ///
-/// `state`는 모달 호출의 `Box<AddDialogState>`를 가리켜야 합니다. 각 하위 처리는 명령을 먼저
-/// 순수 상태에 예약하고, 중첩 경고 전에 필요한 HWND·언어만 복사하므로 재진입 가능한 `&mut`
-/// 참조를 메시지 루프 너머로 보관하지 않습니다.
+/// `state` must point to the modal call's `Box<AddDialogState>` . Each handler reserves the command
+/// in pure state first and copies only the HWND and language before showing a nested warning. No
+/// `&mut` reference that could be aliased during reentry is held across the message loop.
 unsafe fn handle_add_dialog_command(hwnd: HWND, state: *mut AddDialogState, wparam: WPARAM) {
     let control_id = (wparam.0 & 0xffff) as i32;
     match control_id {
@@ -3618,10 +3738,12 @@ unsafe fn handle_add_dialog_command(hwnd: HWND, state: *mut AddDialogState, wpar
     }
 }
 
-/// 이름을 한 번 읽고 검증해 추가 결과를 확정하거나 경고 뒤 활성 입력 상태로 복구합니다.
+/// This function reads the name once and validates it to confirm the result or recovers the active
+/// input state after a warning.
 ///
-/// 텍스트 읽기와 검증은 `Handling` 상태에서 수행하고, 경고가 필요한 경우 언어와 메시지 종류만
-/// 복사한 뒤 참조를 버립니다. 성공 결과는 `Closed` 전이가 성공한 경우에만 한 번 저장합니다.
+/// Text handling and validation are performed in the `Handling` state, and if a warning is needed,
+/// only the language and message type are copied before discarding the reference. The successful
+/// result is only stored once when the transition to `Closed` is successful.
 unsafe fn submit_add_dialog(hwnd: HWND, state: *mut AddDialogState) {
     let edit = {
         let state = &mut *state;
@@ -3647,12 +3769,13 @@ unsafe fn submit_add_dialog(hwnd: HWND, state: *mut AddDialogState) {
     handle_add_profile_prompt_result_with_presenter(hwnd, state, result, &mut presenter);
 }
 
-/// 추가 이름 검증 결과를 닫기 또는 경고 상태 전이로 적용합니다.
+/// Applies the additional name validation result either as a close or a warning state transition.
 ///
 /// # Safety
 ///
-/// `state`는 처리 중 단계의 살아 있는 `AddDialogState`를 가리켜야 하며 다른 가변 참조와 별칭되면
-/// 안 됩니다. 성공 시에만 결과를 저장하고 창을 닫으며, 실패는 주입된 presenter로 표시합니다.
+/// `state` must point to a live `AddDialogState` in the processing phase and must not alias another
+/// mutable reference. The result is saved and the window closed only on success. Failures are
+/// displayed through the injected presenter.
 unsafe fn handle_add_profile_prompt_result_with_presenter<P: ProfileMessagePresenter>(
     hwnd: HWND,
     state: *mut AddDialogState,
@@ -3695,7 +3818,7 @@ unsafe fn handle_add_profile_prompt_result_with_presenter<P: ProfileMessagePrese
     }
 }
 
-/// 추가 입력창을 변경 작업 없이 한 번만 닫도록 공유 취소 계약을 적용합니다.
+/// Applies the cancellation contract to modify the add dialog without changing the operation state.
 unsafe fn cancel_add_dialog(hwnd: HWND, state: *mut AddDialogState) {
     let should_close = {
         let state = &mut *state;
@@ -3717,11 +3840,13 @@ unsafe fn cancel_add_dialog(hwnd: HWND, state: *mut AddDialogState) {
     }
 }
 
-/// 추가 입력창 상태를 경고 단계로 전환하고 지역화 메시지를 표시한 뒤 다시 활성화합니다.
+/// Transitions the add dialog state to a warning stage, displays localization messages, and then
+/// re-enables it.
 ///
-/// `MessageBoxW`는 중첩 메시지 루프를 실행하므로 호출 전 언어만 복사하고 모든 Rust 참조를
-/// 버립니다. `Warning` 단계와 비활성 HWND 검사는 중첩된 제출·취소·닫기를 거부하며, 반환 뒤에만
-/// 새 가변 참조를 만들어 `Live`로 복구합니다.
+/// The `MessageBoxW` function executes nested message loops, so only copy the language before
+/// calling and discard all Rust references. The `Warning` stage and HWND validation reject nested
+/// submit, cancel, and close operations, and only create a new mutable reference after the return
+/// to restore the `Live` state.
 unsafe fn show_add_dialog_warning(
     hwnd: HWND,
     state: *mut AddDialogState,
@@ -3732,12 +3857,14 @@ unsafe fn show_add_dialog_warning(
     show_add_dialog_warning_with_presenter(hwnd, state, message_key, style, &mut presenter);
 }
 
-/// 추가 입력창의 경고 상태 전이와 메시지 경로 선택을 하나의 테스트 가능한 경계로 실행합니다.
+/// Executes a testable boundary case of the warning state transition and message path selection
+/// with the presenter.
 ///
 /// # Safety
 ///
-/// `state`는 호출 동안 살아 있는 `AddDialogState`를 가리켜야 하며 다른 가변 참조와 별칭되면 안
-/// 됩니다. presenter 호출 전후로만 짧은 참조를 만들고 중첩 메시지 루프에는 보관하지 않습니다.
+/// `state` must point to a live `AddDialogState` throughout the call and must not alias another
+/// mutable reference. Short-lived references are created only before and after calling the
+/// presenter. None is held across the nested message loop.
 unsafe fn show_add_dialog_warning_with_presenter<P: ProfileMessagePresenter>(
     hwnd: HWND,
     state: *mut AddDialogState,
@@ -3767,10 +3894,11 @@ unsafe fn show_add_dialog_warning_with_presenter<P: ProfileMessagePresenter>(
     let _ = (*state).interaction.finish_warning();
 }
 
-/// 제한된 edit 컨트롤의 UTF-16 표시 이름을 한 번 읽어 Rust 문자열로 변환합니다.
+/// Reads the UTF-16 display name of the limited edit control once to convert it to a Rust string.
 fn read_profile_label(edit: HWND) -> io::Result<String> {
     let mut buffer = [0_u16; PROFILE_LABEL_MAX_UTF16_UNITS + 1];
-    // SAFETY: 버퍼는 널 종료 단위를 포함하며 edit는 살아 있는 현재 모달의 자식 컨트롤입니다.
+    // SAFETY: The buffer includes space for the NUL terminator, and edit is a live child control of
+    // the current modal dialog.
     let length = unsafe { GetWindowTextW(edit, &mut buffer) };
     let length = usize::try_from(length)
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid profile label length"))?;
@@ -3783,11 +3911,12 @@ unsafe fn update_controls(hwnd: HWND, state: &DialogState) {
     update_selected_profile_label(state);
 }
 
-/// 백엔드 작업 완료 후 열린 관리자에 최신 프로필과 버튼 상태를 반영합니다.
+/// Reflects the latest profile and button state in the opened manager after backend work
+/// completion.
 ///
-/// 프로필 행이 바뀌지 않은 틱에는 편집 중인 이름을 덮어쓰지 않습니다. 행이 바뀌더라도 같은
-/// 프로필의 표시 이름이 유지되면 편집 내용을 보존하고, 선택 대상 또는 이름이 실제로 바뀐
-/// 경우에만 edit 컨트롤을 동기화합니다.
+/// When the profile row does not change, does not overwrite the name being edited. If the row does
+/// change, maintains the display name of the same profile, preserves the edit content, and
+/// synchronizes the edit control only when the target or name actually changes.
 unsafe fn refresh_profile_manager(
     hwnd: HWND,
     state: &mut DialogState,
@@ -3871,7 +4000,8 @@ pub(super) unsafe fn confirm_profile_login_owned(
     confirm_profile_login_with_presenter(owner, label, language, &mut presenter)
 }
 
-/// 로그인 확인 문구를 프로필 로그인 경로로 표시하고 기존 OK/취소 매핑을 반환합니다.
+/// Displays the login confirmation message on the profile login path and returns existing OK/cancel
+/// mappings.
 fn confirm_profile_login_with_presenter<P: ProfileMessagePresenter>(
     owner: HWND,
     label: &str,
@@ -3900,7 +4030,8 @@ unsafe fn confirm_profile_delete_owned(
     confirm_profile_delete_with_presenter(owner, label, language, &mut presenter)
 }
 
-/// 삭제 확인 문구를 프로필 삭제 경로로 표시하고 기존 Yes/No 매핑을 반환합니다.
+/// Displays the delete confirmation message on the profile delete path and returns existing Yes/No
+/// mappings.
 fn confirm_profile_delete_with_presenter<P: ProfileMessagePresenter>(
     owner: HWND,
     label: &str,
@@ -3925,7 +4056,7 @@ unsafe fn show_safe_error(owner: HWND, language: Language) {
     show_safe_error_with_presenter(owner, language, &mut presenter);
 }
 
-/// 관리자 작업 실패를 안전한 고정 문구와 관리자 오류 경로로 표시합니다.
+/// Displays a safe error message with the presenter on the manager error path.
 fn show_safe_error_with_presenter<P: ProfileMessagePresenter>(
     owner: HWND,
     language: Language,
@@ -4123,7 +4254,7 @@ mod tests {
             managed: true,
         };
         let observer = thread::spawn(|| {
-            // 실행 중인 다른 CodexPeek 창에 테스트 명령을 보내지 않습니다.
+            // Does not send test commands to other CodexPeek windows that are running.
             let find_test_dialog = || {
                 let dialog =
                     unsafe { FindWindowW(DIALOG_CLASS, windows::core::PCWSTR::null()) }.ok()?;
@@ -4840,7 +4971,8 @@ mod tests {
                                 &profile,
                                 Language::Korean,
                             );
-                            // SAFETY: DC는 테스트 비트맵에서 빌리며 실제 계정이나 UI 동작은 사용하지 않습니다.
+                            // SAFETY: The DC is borrowed from a test bitmap. No real accounts or UI
+                            // actions are involved.
                             let mut backend =
                                 unsafe { super::WindowsProfileRowPaintBackend::new(dc) };
                             assert!(paint_profile_row_with_fallback(

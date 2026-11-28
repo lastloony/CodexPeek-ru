@@ -1,27 +1,27 @@
 use crate::localization::Language;
 
-/// 사용량을 조회하거나 해석하는 과정에서 발생할 수 있는 오류입니다.
+/// Represents an error that may occur during usage retrieval or interpretation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UsageError {
-    /// Codex CLI 실행 파일을 찾지 못했습니다.
+    /// The Codex CLI executable file was not found.
     CliNotFound,
-    /// 설치된 Codex CLI가 지원 범위를 벗어났습니다.
+    /// The installed Codex CLI exceeds the supported range.
     UnsupportedCli,
-    /// Codex 앱 서버를 시작하지 못했습니다.
+    /// The Codex app server could not be started.
     AppServerStartFailed,
-    /// RPC 응답 대기 시간이 만료되었습니다.
+    /// The RPC response waiting time has expired.
     RpcTimeout,
-    /// RPC 서버가 요청을 처리할 수 없을 정도로 혼잡합니다.
+    /// The RPC server is too busy to handle the request.
     RpcOverloaded,
-    /// Codex 로그인이 필요합니다.
+    /// Codex login is required.
     NotLoggedIn,
-    /// Codex 인증 정보가 만료되었습니다.
+    /// The Codex authentication information has expired.
     AuthenticationExpired,
-    /// Codex 응답 형식이 유효하지 않습니다.
+    /// The Codex response format is invalid.
     InvalidResponse,
-    /// 사용량 한도 정보를 확인할 수 없습니다.
+    /// Usage limit information cannot be retrieved.
     RateLimitUnavailable,
-    /// 사용량 요청이 완료되지 못했습니다.
+    /// The usage request was not completed.
     RequestFailed,
 }
 
@@ -62,7 +62,7 @@ impl LocalizedMessages {
 }
 
 impl UsageError {
-    /// 오류를 식별하기 위한 안정적인 진단 코드를 반환합니다.
+    /// Returns a stable diagnostic code for identifying the error.
     pub const fn diagnostic_code(self) -> &'static str {
         match self {
             Self::CliNotFound => "cli_not_found",
@@ -78,7 +78,8 @@ impl UsageError {
         }
     }
 
-    /// 지정한 언어로 민감한 정보를 포함하지 않는 사용자 안내 문구를 반환합니다.
+    /// Returns a user guidance message in the specified language, without containing sensitive
+    /// information.
     pub const fn user_message(self, language: Language) -> &'static str {
         let messages = match self {
             Self::CliNotFound => LocalizedMessages {
