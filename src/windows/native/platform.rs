@@ -60,10 +60,10 @@ use windows::{
                 MESSAGEBOX_STYLE, MSG, SPI_GETHIGHCONTRAST, SPI_GETSCREENREADER, SWP_FRAMECHANGED,
                 SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNA,
                 SW_SHOWNORMAL, ULW_ALPHA, WH_CBT, WINDOW_STYLE, WM_CLOSE, WM_CONTEXTMENU,
-                WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DRAWITEM, WM_MEASUREITEM,
-                WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_SETTINGCHANGE,
-                WM_THEMECHANGED, WM_TIMER, WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_LAYERED,
-                WS_EX_TOOLWINDOW, WS_POPUP,
+                WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DRAWITEM,
+                WM_DWMCOLORIZATIONCOLORCHANGED, WM_MEASUREITEM, WM_MOUSEMOVE, WM_NCCREATE,
+                WM_NCDESTROY, WM_NOTIFY, WM_PAINT, WM_SETTINGCHANGE, WM_THEMECHANGED, WM_TIMER,
+                WNDCLASSW, WS_CHILD, WS_CLIPSIBLINGS, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_POPUP,
             },
         },
     },
@@ -368,6 +368,7 @@ unsafe extern "system" fn owner_proc(
                 | WM_DISPLAYCHANGE
                 | WM_SETTINGCHANGE
                 | WM_THEMECHANGED
+                | WM_DWMCOLORIZATIONCOLORCHANGED
                 | WM_NOTIFY
                 | WM_MEASUREITEM
                 | WM_DRAWITEM
@@ -439,7 +440,7 @@ unsafe extern "system" fn owner_proc(
             let _ = apply_window_policy(pointer);
             LRESULT(0)
         }
-        WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_THEMECHANGED => {
+        WM_DISPLAYCHANGE | WM_SETTINGCHANGE | WM_THEMECHANGED | WM_DWMCOLORIZATIONCOLORCHANGED => {
             hide_all_usage_popups(pointer);
             if let Some(observer) = &(*pointer).taskbar_observer {
                 observer.refresh();
@@ -1668,7 +1669,8 @@ unsafe fn paint_taskbar_widget(
 
     let old_bitmap = SelectObject(memory_dc, HGDIOBJ(bitmap.0));
     let dpi = GetDpiForWindow(hwnd).max(96);
-    let palette = taskbar_palette(theme::system_uses_light_theme());
+    let mut palette = taskbar_palette(theme::system_uses_light_theme());
+    palette.accent = theme::system_accent_color().unwrap_or(palette.accent);
     let background = CreateSolidBrush(COLORREF(palette.material));
     FillRect(
         memory_dc,
@@ -1695,13 +1697,14 @@ unsafe fn paint_taskbar_widget(
     {
         paint_profile_header(memory_dc, header, label, dpi, palette, rtl);
     }
-    apply_glass_alpha(
+    apply_widget_alpha(
         std::slice::from_raw_parts_mut(bits.cast::<u32>(), pixel_count),
         width,
         height,
         dpi,
         hover,
         palette.material,
+        attached_to_taskbar,
     );
 
     let source = POINT { x: 0, y: 0 };
@@ -1764,39 +1767,36 @@ fn rounded_material_alpha(
     (f64::from(base_alpha) * coverage).round() as u8
 }
 
-fn glass_noise(x: i32, y: i32) -> i32 {
-    let hash = x
-        .wrapping_mul(73_856_093)
-        .wrapping_add(y.wrapping_mul(19_349_663))
-        .wrapping_add(83_492_791);
-    hash.rem_euclid(5) - 2
-}
-
-const MATERIAL_HIT_TEST_ALPHA: u8 = 1;
-
-fn material_surface_alpha(hover: u8, coverage: u8) -> u8 {
+fn material_surface_alpha(hover: u8, coverage: u8, attached_to_taskbar: bool) -> u8 {
+    let opacity = if attached_to_taskbar {
+        // Keep one alpha step for hit testing while revealing the actual panel background.
+        1 + u16::from(hover) * 15 / 255
+    } else {
+        248 + u16::from(hover) * 7 / 255
+    };
     if coverage == 0 {
-        return 0;
+        0
+    } else {
+        ((opacity * u16::from(coverage)) / 255).max(1) as u8
     }
-
-    // Layered-window pixels with zero alpha are excluded from hit testing. Keep the visually
-    // transparent material at one alpha step so its complete rounded surface receives hover.
-    let hover_alpha = ((u16::from(hover) * 28) / 255) as u8;
-    ((u16::from(hover_alpha) * u16::from(coverage)) / 255).max(u16::from(MATERIAL_HIT_TEST_ALPHA))
-        as u8
 }
 
-fn apply_glass_alpha(
+fn apply_widget_alpha(
     pixels: &mut [u32],
     width: i32,
     height: i32,
     dpi: u32,
     hover: u8,
-    material_rgb: u32,
+    material_color: u32,
+    attached_to_taskbar: bool,
 ) {
-    // The transparent material passes through the actual taskbar color and background effects. Only
-    // a very faint surface is added when the mouse is hovered over to reveal the click area.
-    let radius = logical_to_physical(10, dpi).min(width.min(height) / 2);
+    // Attached widgets reveal the actual taskbar color, gradient and transparency effects.
+    // Only detached windows keep a readable surface; text and bars remain opaque in both modes.
+    let radius = logical_to_physical(6, dpi).min(width.min(height) / 2);
+    // COLORREF uses BGR order, while DIB integer pixels use RGB order.
+    let material_rgb = ((material_color & 0xff) << 16)
+        | (material_color & 0x0000_ff00)
+        | ((material_color >> 16) & 0xff);
     for y in 0..height {
         for x in 0..width {
             let index = (y as usize) * (width as usize) + x as usize;
@@ -1808,23 +1808,15 @@ fn apply_glass_alpha(
             }
             let rgb = pixel & 0x00ff_ffff;
             let alpha = if rgb == material_rgb {
-                material_surface_alpha(hover, coverage)
+                material_surface_alpha(hover, coverage, attached_to_taskbar)
             } else {
-                ((235_u16 * u16::from(coverage)) / 255) as u8
+                coverage
             };
-            let noise = if rgb == material_rgb {
-                glass_noise(x, y) + i32::from(y <= 1) * 2
-            } else {
-                0
-            };
-            let blue =
-                (((pixel & 0xff) as i32 + noise).clamp(0, 255) as u32 * u32::from(alpha)) / 255;
-            let green = ((((pixel >> 8) & 0xff) as i32 + noise).clamp(0, 255) as u32
-                * u32::from(alpha))
-                / 255;
-            let red = ((((pixel >> 16) & 0xff) as i32 + noise).clamp(0, 255) as u32
-                * u32::from(alpha))
-                / 255;
+            let blue = (((pixel & 0xff) as i32).clamp(0, 255) as u32 * u32::from(alpha)) / 255;
+            let green =
+                ((((pixel >> 8) & 0xff) as i32).clamp(0, 255) as u32 * u32::from(alpha)) / 255;
+            let red =
+                ((((pixel >> 16) & 0xff) as i32).clamp(0, 255) as u32 * u32::from(alpha)) / 255;
             pixels[index] = (u32::from(alpha) << 24) | (red << 16) | (green << 8) | blue;
         }
     }
@@ -1836,22 +1828,28 @@ struct TaskbarPalette {
     label: u32,
     percent: u32,
     track: u32,
+    divider: u32,
+    accent: u32,
 }
 
 const fn taskbar_palette(light: bool) -> TaskbarPalette {
     if light {
         TaskbarPalette {
             material: 0x00f3_f3f3,
-            label: 0x0020_2020,
-            percent: 0x0010_1010,
-            track: 0x00c7_c7c7,
+            label: 0x0060_6060,
+            percent: 0x001a_1a1a,
+            track: 0x00cc_cccc,
+            divider: 0x00dd_dddd,
+            accent: 0x00c0_6700,
         }
     } else {
         TaskbarPalette {
-            material: 0x0028_2828,
-            label: 0x00ed_eded,
-            percent: 0x00f5_f5f5,
-            track: 0x0042_4242,
+            material: 0x0024_2424,
+            label: 0x00bd_bdbd,
+            percent: 0x00ff_ffff,
+            track: 0x0056_5656,
+            divider: 0x0038_3838,
+            accent: 0x00ff_cd60,
         }
     }
 }
@@ -1870,9 +1868,9 @@ unsafe fn paint_compact_taskbar_content(
     let layout = TaskbarLayout::for_rows(width, height, dpi, rows[1].is_some());
     let positioned = |rect: Rect| {
         Rect::new(
-            rect.left + client.left,
+            (if rtl { width - rect.right } else { rect.left }) + client.left,
             rect.top + client.top,
-            rect.right + client.left,
+            (if rtl { width - rect.left } else { rect.right }) + client.left,
             rect.bottom + client.top,
         )
     };
@@ -1903,12 +1901,17 @@ unsafe fn paint_compact_taskbar_content(
                 w!("Segoe UI Variable"),
             );
             let old = SelectObject(dc, HGDIOBJ(font.0));
-            let mut dot = native_rect(positioned(dot));
+            let mut dot = native_rect(positioned(Rect::new(
+                dot.left - logical_to_physical(2, dpi),
+                dot.top - logical_to_physical(3, dpi),
+                dot.right + logical_to_physical(2, dpi),
+                dot.bottom + logical_to_physical(3, dpi),
+            )));
             draw_text(
                 dc,
                 "!",
                 &mut dot,
-                DT_LEFT | DT_SINGLELINE | DT_VCENTER,
+                DT_CENTER | DT_SINGLELINE | DT_VCENTER,
                 indicator_accent,
             );
             SelectObject(dc, old);
@@ -1925,37 +1928,69 @@ unsafe fn paint_compact_taskbar_content(
         let _ = DeleteObject(HGDIOBJ(brush.0));
     }
 
+    if let Some(second) = layout.secondary_progress {
+        let middle = (layout.progress.right + second.left) / 2;
+        let divider = CreateSolidBrush(COLORREF(palette.divider));
+        FillRect(
+            dc,
+            &native_rect(positioned(Rect::new(
+                middle,
+                logical_to_physical(7, dpi),
+                middle + logical_to_physical(1, dpi).max(1),
+                height - logical_to_physical(7, dpi),
+            ))),
+            divider,
+        );
+        let _ = DeleteObject(HGDIOBJ(divider.0));
+    }
     let label_rects = [layout.label, layout.secondary_label];
     let percent_rects = [Some(layout.percent), layout.secondary_percent];
     let progress_rects = [Some(layout.progress), layout.secondary_progress];
-    let text_size = taskbar_text_size(height, dpi, rows[1].is_some());
-    let label_alignment = if rtl {
+    let text_size = taskbar_text_size(
+        layout.percent.height(),
+        dpi,
+        layout.mode == TaskbarLayoutMode::Compact,
+    );
+    let alignment = if layout.mode == TaskbarLayoutMode::Minimal {
+        DT_CENTER
+    } else if rtl {
         DT_RIGHT | DT_RTLREADING
     } else {
         DT_LEFT
     };
-    let primary_font = create_taskbar_font(dpi, text_size, FW_MEDIUM.0 as i32);
-    let secondary_font = create_taskbar_font(dpi, text_size, FW_NORMAL.0 as i32);
+    let percent_font = create_fitting_taskbar_value_font(
+        dc,
+        dpi,
+        layout.percent,
+        text_size,
+        &[
+            "100%",
+            rows[0].map_or("--", |row| row.percent_text.as_str()),
+            rows[1].map_or("--", |row| row.percent_text.as_str()),
+        ],
+    );
+    let label_font = create_taskbar_font(
+        dpi,
+        if height < logical_to_physical(42, dpi) {
+            9
+        } else {
+            10
+        },
+        FW_NORMAL.0 as i32,
+    );
     for (index, ((row, label_rect), percent_rect)) in rows
         .into_iter()
         .zip(label_rects)
         .zip(percent_rects)
         .enumerate()
     {
-        let Some(row) = row else {
-            continue;
-        };
-        if let Some(label_rect) = label_rect {
+        if let (Some(row), Some(label_rect)) = (row, label_rect) {
             paint_taskbar_text(
                 dc,
                 positioned(label_rect),
                 &row.label,
-                if index == 0 {
-                    primary_font
-                } else {
-                    secondary_font
-                },
-                label_alignment | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
+                label_font,
+                alignment | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
                 COLORREF(palette.label),
             );
         }
@@ -1964,37 +1999,25 @@ unsafe fn paint_compact_taskbar_content(
                 compact_percent_text(
                     layout.mode,
                     visual.indicator,
-                    Some(row.percent_text.as_str()),
+                    row.map(|row| row.percent_text.as_str()),
                 )
             } else {
-                row.percent_text.as_str()
+                row.map_or("--", |row| row.percent_text.as_str())
             };
-            let percent_alignment = if layout.mode == TaskbarLayoutMode::Minimal {
-                DT_CENTER
-            } else {
-                DT_RIGHT
-            };
-            let percent_color = if index == 0
-                && layout.mode == TaskbarLayoutMode::Minimal
+            let color = if layout.mode == TaskbarLayoutMode::Minimal
                 && visual.indicator == TaskbarIndicator::Error
             {
                 indicator_accent
-            } else if index == 0 {
-                COLORREF(palette.percent)
             } else {
-                COLORREF(palette.label)
+                COLORREF(palette.percent)
             };
             paint_taskbar_text(
                 dc,
                 positioned(percent_rect),
                 percent_text,
-                if index == 0 {
-                    primary_font
-                } else {
-                    secondary_font
-                },
-                percent_alignment | DT_SINGLELINE | DT_VCENTER,
-                percent_color,
+                percent_font,
+                alignment | DT_SINGLELINE | DT_VCENTER,
+                color,
             );
         }
     }
@@ -2013,14 +2036,22 @@ unsafe fn paint_compact_taskbar_content(
         if let Some(row) = row {
             let fill_width = progress_fill_width(progress_rect.width(), row.display_percent);
             if fill_width > 0 {
-                let fill = CreateSolidBrush(taskbar_risk_color(TaskbarRisk::from_percent(
-                    row.used_percent,
-                )));
+                let fill = CreateSolidBrush(taskbar_bar_color(
+                    palette,
+                    TaskbarRisk::from_percent(row.used_percent),
+                ));
                 FillRect(
                     dc,
-                    &RECT {
-                        right: progress.left + fill_width,
-                        ..native_rect(progress)
+                    &if rtl {
+                        RECT {
+                            left: progress.right - fill_width,
+                            ..native_rect(progress)
+                        }
+                    } else {
+                        RECT {
+                            right: progress.left + fill_width,
+                            ..native_rect(progress)
+                        }
                     },
                     fill,
                 );
@@ -2028,17 +2059,40 @@ unsafe fn paint_compact_taskbar_content(
             }
         }
     }
-    let _ = DeleteObject(primary_font);
-    let _ = DeleteObject(secondary_font);
+    let _ = DeleteObject(percent_font);
+    let _ = DeleteObject(label_font);
 }
 
-fn taskbar_text_size(height: i32, dpi: u32, include_secondary: bool) -> i32 {
-    if !include_secondary {
-        12
-    } else if height < logical_to_physical(42, dpi) {
-        10
-    } else {
-        11
+fn taskbar_text_size(height: i32, dpi: u32, compact: bool) -> i32 {
+    let available = (i64::from(height) * 96 / i64::from(dpi.max(1))) as i32;
+    (available - 1).clamp(1, if compact { 12 } else { 18 })
+}
+
+/// Measures all percentages with the actual font and returns a shared fitted HFONT for the caller to release.
+unsafe fn create_fitting_taskbar_value_font(
+    dc: HDC,
+    dpi: u32,
+    bounds: Rect,
+    maximum: i32,
+    texts: &[&str],
+) -> HGDIOBJ {
+    let mut size = maximum;
+    loop {
+        let font = create_taskbar_font(dpi, size, FW_NORMAL.0 as i32);
+        let previous = SelectObject(dc, font);
+        let fits = texts.iter().all(|text| {
+            let text: Vec<u16> = text.encode_utf16().collect();
+            let mut extent = SIZE::default();
+            windows::Win32::Graphics::Gdi::GetTextExtentPoint32W(dc, &text, &mut extent).as_bool()
+                && extent.cx <= bounds.width()
+                && extent.cy <= bounds.height()
+        });
+        SelectObject(dc, previous);
+        if fits || size <= 1 {
+            return font;
+        }
+        let _ = DeleteObject(font);
+        size -= 1;
     }
 }
 
@@ -2151,6 +2205,13 @@ const fn taskbar_risk_color(risk: TaskbarRisk) -> COLORREF {
         TaskbarRisk::Warning => COLORREF(0x0023_a6f5),
         TaskbarRisk::Critical | TaskbarRisk::Error => COLORREF(0x005c_5cff),
         TaskbarRisk::Loading => COLORREF(0x0097_9797),
+    }
+}
+
+const fn taskbar_bar_color(palette: TaskbarPalette, risk: TaskbarRisk) -> COLORREF {
+    match risk {
+        TaskbarRisk::Healthy => COLORREF(palette.accent),
+        _ => taskbar_risk_color(risk),
     }
 }
 
@@ -2443,13 +2504,13 @@ mod tests {
     use std::io;
 
     use super::{
-        compact_percent_text, confirm_usage_forecast_clear_with_presenter, glass_noise,
-        material_surface_alpha, rounded_material_alpha, run_with_shell_com, should_open_tray_menu,
-        should_open_widget_menu, show_diagnostic_summary_with_presenter,
-        show_profile_dialog_error_with_presenter, show_update_notice_with_presenter,
-        taskbar_indicator_color, taskbar_palette, taskbar_text_size, update_dialog_in_progress,
-        update_dialog_style, NativeMessagePresenter, TaskbarIndicator, TaskbarLayoutMode,
-        TaskbarRefreshSchedule, UpdateChoice, UpdateDialogGuard, NIN_SELECT, WM_CONTEXTMENU,
+        compact_percent_text, confirm_usage_forecast_clear_with_presenter, material_surface_alpha,
+        rounded_material_alpha, run_with_shell_com, should_open_tray_menu, should_open_widget_menu,
+        show_diagnostic_summary_with_presenter, show_profile_dialog_error_with_presenter,
+        show_update_notice_with_presenter, taskbar_indicator_color, taskbar_palette,
+        taskbar_text_size, update_dialog_in_progress, update_dialog_style, NativeMessagePresenter,
+        TaskbarIndicator, TaskbarLayoutMode, TaskbarRefreshSchedule, UpdateChoice,
+        UpdateDialogGuard, NIN_SELECT, WM_CONTEXTMENU,
     };
     use crate::{
         windows::profile_dialog::ProfileMessageRoute, AvailableUpdate, Language, UpdateCheckNotice,
@@ -2816,9 +2877,11 @@ mod tests {
     }
 
     #[test]
-    fn single_taskbar_row_keeps_the_previous_readable_font_size() {
-        assert_eq!(taskbar_text_size(24, 96, false), 12);
-        assert_eq!(taskbar_text_size(48, 96, false), 12);
+    fn taskbar_numbers_fit_their_available_height_and_compact_width() {
+        assert_eq!(taskbar_text_size(23, 96, false), 18);
+        assert_eq!(taskbar_text_size(11, 96, false), 10);
+        assert_eq!(taskbar_text_size(46, 192, false), 18);
+        assert_eq!(taskbar_text_size(23, 96, true), 12);
     }
 
     #[test]
@@ -2854,22 +2917,35 @@ mod tests {
     }
 
     #[test]
-    fn glass_noise_is_deterministic_and_subtle() {
-        for y in 0..48 {
-            for x in 0..208 {
-                let first = glass_noise(x, y);
-                assert_eq!(first, glass_noise(x, y));
-                assert!((-2..=2).contains(&first));
-            }
-        }
+    fn solid_material_stays_readable_and_hit_testable() {
+        assert_eq!(material_surface_alpha(0, 0, false), 0);
+        assert_eq!(material_surface_alpha(0, 1, false), 1);
+        assert_eq!(material_surface_alpha(0, 255, false), 248);
+        assert_eq!(material_surface_alpha(255, 255, false), 255);
+        assert_eq!(material_surface_alpha(0, 255, true), 1);
+        assert_eq!(material_surface_alpha(255, 255, true), 16);
     }
 
     #[test]
-    fn transparent_material_keeps_the_whole_widget_hit_testable() {
-        assert_eq!(material_surface_alpha(0, 0), 0);
-        assert_eq!(material_surface_alpha(0, 1), 1);
-        assert_eq!(material_surface_alpha(0, 255), 1);
-        assert_eq!(material_surface_alpha(255, 255), 28);
+    fn widget_surface_premultiplies_colored_material_without_losing_opacity() {
+        let mut pixels = vec![0x0020_262e; 12 * 12];
+        super::apply_widget_alpha(&mut pixels, 12, 12, 96, 0, 0x002e_2620, false);
+        assert_eq!(pixels[0], 0);
+        let center = pixels[6 * 12 + 6];
+        assert_eq!(center >> 24, 248);
+        assert_eq!(center & 0xff, 0x2e * 248 / 255);
+        let mut hovered = vec![0x0020_262e; 12 * 12];
+        super::apply_widget_alpha(&mut hovered, 12, 12, 96, 255, 0x002e_2620, false);
+        assert_eq!(hovered[6 * 12 + 6], 0xff20_262e);
+    }
+
+    #[test]
+    fn attached_widget_reveals_the_real_taskbar_and_keeps_content_opaque() {
+        let mut pixels = vec![0x0024_2424; 12 * 12];
+        pixels[6 * 12 + 5] = 0x00ff_ffff;
+        super::apply_widget_alpha(&mut pixels, 12, 12, 96, 0, 0x0024_2424, true);
+        assert_eq!(pixels[6 * 12 + 6] >> 24, 1);
+        assert_eq!(pixels[6 * 12 + 5], 0xffff_ffff);
     }
 
     #[test]
@@ -2879,6 +2955,173 @@ mod tests {
         assert_ne!(light.material, dark.material);
         assert!(light.label < light.material);
         assert!(dark.label > dark.material);
+    }
+
+    #[test]
+    fn taskbar_uses_the_windows_accent_without_hiding_usage_warnings() {
+        let mut palette = taskbar_palette(false);
+        palette.accent = 0x00d4_7800;
+        assert_eq!(
+            super::taskbar_bar_color(palette, super::TaskbarRisk::Healthy),
+            COLORREF(palette.accent)
+        );
+        for risk in [super::TaskbarRisk::Warning, super::TaskbarRisk::Critical] {
+            assert_eq!(
+                super::taskbar_bar_color(palette, risk),
+                super::taskbar_risk_color(risk)
+            );
+        }
+    }
+
+    #[test]
+    fn taskbar_bars_render_comparable_tracks_at_supported_dpis() {
+        let mut view = crate::windows::popup::tests::russian_ready_view();
+        for (row, percent) in [(&mut view.primary, 57.0), (&mut view.secondary, 38.0)] {
+            let row = row.as_mut().expect("usage row");
+            row.display_percent = percent;
+            row.used_percent = 100.0 - percent;
+            row.percent_text = format!("{percent:.0}%");
+        }
+        for light in [false, true] {
+            let palette = taskbar_palette(light);
+            for dpi in [96, 120, 144, 192] {
+                for logical_height in [36, 48] {
+                    let width = super::logical_to_physical(208, dpi);
+                    let height = super::logical_to_physical(logical_height, dpi);
+                    let layout = super::TaskbarLayout::for_size(width, height, dpi);
+                    crate::windows::test_render::surface(
+                        &format!("widget-bars-{light}-{dpi}-{logical_height}"),
+                        width,
+                        height,
+                        |dc| {
+                            // SAFETY: surface owns a valid memory DC for the duration of this call.
+                            unsafe {
+                                super::paint_compact_taskbar_content(
+                                    dc,
+                                    super::native_rect(layout.window),
+                                    dpi,
+                                    &view,
+                                    palette,
+                                    false,
+                                );
+                                for (rect, percent) in [
+                                    (layout.progress, 57.0),
+                                    (layout.secondary_progress.expect("second track"), 38.0),
+                                ] {
+                                    let end = rect.left
+                                        + super::progress_fill_width(rect.width(), percent);
+                                    let fill = super::taskbar_bar_color(
+                                        palette,
+                                        super::TaskbarRisk::from_percent(100.0 - percent),
+                                    );
+                                    for y in rect.top..rect.bottom {
+                                        let pixel =
+                                            |x| windows::Win32::Graphics::Gdi::GetPixel(dc, x, y);
+                                        assert_eq!(pixel(rect.left), fill);
+                                        assert_eq!(pixel(end - 1), fill);
+                                        assert_eq!(pixel(end), COLORREF(palette.track));
+                                        assert_eq!(pixel(rect.right - 1), COLORREF(palette.track));
+                                    }
+                                }
+                            }
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn taskbar_value_font_fits_100_percent_on_narrow_surfaces() {
+        for dpi in [96, 120, 144, 192] {
+            for logical_width in [88, 100, 140, 208] {
+                for logical_height in [36, 48] {
+                    let width = super::logical_to_physical(logical_width, dpi);
+                    let height = super::logical_to_physical(logical_height, dpi);
+                    let layout = super::TaskbarLayout::for_size(width, height, dpi);
+                    crate::windows::test_render::surface(
+                        &format!("widget-font-{dpi}-{logical_width}-{logical_height}"),
+                        width,
+                        height,
+                        |dc| {
+                            // SAFETY: The temporary font is selected into the surface-owned DC, then restored and released.
+                            unsafe {
+                                let font = super::create_fitting_taskbar_value_font(
+                                    dc,
+                                    dpi,
+                                    layout.percent,
+                                    taskbar_text_size(
+                                        layout.percent.height(),
+                                        dpi,
+                                        layout.mode == TaskbarLayoutMode::Compact,
+                                    ),
+                                    &["100%", "0%", "--", "!"],
+                                );
+                                let previous = super::SelectObject(dc, font);
+                                for text in ["100%", "0%", "--", "!"] {
+                                    let mut extent = super::SIZE::default();
+                                    let text: Vec<u16> = text.encode_utf16().collect();
+                                    assert!(windows::Win32::Graphics::Gdi::GetTextExtentPoint32W(
+                                        dc,
+                                        &text,
+                                        &mut extent
+                                    )
+                                    .as_bool());
+                                    assert!(extent.cx <= layout.percent.width());
+                                    assert!(extent.cy <= layout.percent.height());
+                                    assert!(extent.cy >= super::logical_to_physical(9, dpi));
+                                }
+                                super::SelectObject(dc, previous);
+                                let _ = super::DeleteObject(font);
+                            }
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn taskbar_redesign_renders_loading_error_and_single_window_states() {
+        for light in [false, true] {
+            for scenario in ["ready", "loading", "error", "single", "secondary", "rtl"] {
+                let mut view = crate::windows::popup::tests::russian_ready_view();
+                match scenario {
+                    "loading" => {
+                        view.data_state = crate::windows::WidgetDataState::Loading;
+                        view.primary = None;
+                        view.secondary = None;
+                    }
+                    "error" => view.data_state = crate::windows::WidgetDataState::Error,
+                    "single" => view.secondary = None,
+                    "secondary" => view.primary = None,
+                    _ => {}
+                }
+                crate::windows::test_render::surface(
+                    &format!("widget-state-{light}-{scenario}"),
+                    208,
+                    48,
+                    |dc| {
+                        // SAFETY: Only fixed test data is drawn into the surface-owned DC.
+                        unsafe {
+                            super::paint_compact_taskbar_content(
+                                dc,
+                                super::RECT {
+                                    left: 0,
+                                    top: 0,
+                                    right: 208,
+                                    bottom: 48,
+                                },
+                                96,
+                                &view,
+                                taskbar_palette(light),
+                                scenario == "rtl",
+                            );
+                        }
+                    },
+                );
+            }
+        }
     }
 
     #[test]

@@ -252,9 +252,9 @@ pub struct TaskbarLayout {
     pub label: Option<Rect>,
     /// The second usage window (typically weekly) label area.
     pub secondary_label: Option<Rect>,
-    /// The right fixed percentage area of the first usage window.
+    /// The large percentage area for the first usage window.
     pub percent: Rect,
-    /// The right fixed percentage area of the second usage window.
+    /// The large percentage area for the second usage window.
     pub secondary_percent: Option<Rect>,
     /// The progress bar area of the first usage window.
     pub progress: Rect,
@@ -268,8 +268,7 @@ impl TaskbarLayout {
         Self::for_rows(width, height, dpi, true)
     }
 
-    /// Calculates the fixed areas according to the actual client size and the number of rows to
-    /// display, DPI, and whether the secondary area should be included.
+    /// Arranges usage windows in equal-width columns, showing only one in minimal mode.
     pub(crate) fn for_rows(width: i32, height: i32, dpi: u32, include_secondary: bool) -> Self {
         let scale = |value| logical_to_physical(value, dpi);
         let mode = if width >= scale(140) {
@@ -279,124 +278,51 @@ impl TaskbarLayout {
         } else {
             TaskbarLayoutMode::Minimal
         };
-        let inset = scale(11).min((width / 4).max(1));
-        let row_count = if mode == TaskbarLayoutMode::Minimal || !include_secondary {
-            1
-        } else {
-            2
-        };
-        let top_padding = scale(2).max(1).min(height.max(1));
-        let bottom_padding = scale(3)
+        let inset = scale(9).max(1).min((width / 8).max(1));
+        let two_columns = mode != TaskbarLayoutMode::Minimal && include_secondary;
+        let gap = if two_columns { scale(20) } else { 0 };
+        let column_width = ((width - 2 * inset - gap) / if two_columns { 2 } else { 1 }).max(1);
+        let primary_left = inset;
+        let secondary_left = primary_left + column_width + gap;
+        let tight = height < scale(42);
+        let top = scale(if tight { 2 } else { 3 }).min(height.max(0));
+        let bottom = (height - scale(if tight { 4 } else { 5 })).max(top);
+        let progress_height = scale(if tight { 3 } else { 4 })
             .max(1)
-            .min(height.saturating_sub(top_padding).max(1));
-        let row_gap = if row_count == 2 { scale(2).max(1) } else { 0 };
-        let available_height = height
-            .saturating_sub(top_padding)
-            .saturating_sub(bottom_padding)
-            .saturating_sub(row_gap)
-            .max(row_count);
-        let primary_row_height = (available_height / row_count).max(1);
-        let secondary_row_height = (available_height - primary_row_height).max(1);
-        let primary_top = top_padding;
-        let primary_bottom = primary_top + primary_row_height;
-        let secondary_top = primary_bottom + row_gap;
-        let secondary_bottom = secondary_top + secondary_row_height;
-        let progress_height = scale(2).max(1).min(
-            (primary_row_height
-                .min(secondary_row_height)
-                .saturating_sub(2))
-            .max(1),
-        );
-        let primary_progress_top = primary_bottom.saturating_sub(progress_height);
-        let secondary_progress_top = secondary_bottom.saturating_sub(progress_height);
-        let primary_text_bottom = primary_progress_top
-            .saturating_sub(1)
-            .max(primary_top + 1)
-            .min(primary_progress_top);
-        let secondary_text_bottom = secondary_progress_top
-            .saturating_sub(1)
-            .max(secondary_top + 1)
-            .min(secondary_progress_top);
-        let dot_size = scale(6).min(primary_row_height.max(1));
-        let dot_top = primary_top + primary_row_height.saturating_sub(dot_size) / 2;
-        let label_left = inset + dot_size + scale(8);
-        let percent_width = scale(42).min((width / 3).max(1));
-        let full_percent_left = (width - inset - percent_width).max(label_left + scale(8));
-        let label_right = full_percent_left.saturating_sub(scale(4).max(1));
-        let (dot, label, percent, secondary_label, secondary_percent) = match mode {
-            TaskbarLayoutMode::Full => (
-                Some(Rect::new(
-                    inset,
-                    dot_top,
-                    inset + dot_size,
-                    dot_top + dot_size,
-                )),
-                Some(Rect::new(
-                    label_left,
-                    primary_top,
-                    label_right,
-                    primary_text_bottom,
-                )),
-                Rect::new(
-                    full_percent_left,
-                    primary_top,
-                    width - inset,
-                    primary_text_bottom,
-                ),
-                Some(Rect::new(
-                    label_left,
-                    secondary_top,
-                    label_right,
-                    secondary_text_bottom,
-                )),
-                Some(Rect::new(
-                    full_percent_left,
-                    secondary_top,
-                    width - inset,
-                    secondary_text_bottom,
-                )),
-            ),
-            TaskbarLayoutMode::Compact => (
-                Some(Rect::new(
-                    inset,
-                    dot_top,
-                    inset + dot_size,
-                    dot_top + dot_size,
-                )),
-                None,
-                Rect::new(label_left, primary_top, width - inset, primary_text_bottom),
-                None,
-                Some(Rect::new(
-                    label_left,
-                    secondary_top,
-                    width - inset,
-                    secondary_text_bottom,
-                )),
-            ),
-            TaskbarLayoutMode::Minimal => (
-                None,
-                None,
-                Rect::new(inset, primary_top, width - inset, primary_text_bottom),
-                None,
-                None,
-            ),
+            .min((bottom - top).max(1));
+        let progress_top = (bottom - progress_height).max(top);
+        let percent_bottom = (progress_top - scale(if tight { 1 } else { 2 })).max(top);
+        let label_bottom = (top + scale(if tight { 10 } else { 11 })).min(percent_bottom);
+        let percent_top = if mode == TaskbarLayoutMode::Minimal {
+            top
+        } else {
+            label_bottom
+        };
+        let label = |left| Rect::new(left, top, left + column_width - scale(10), label_bottom);
+        let percent = |left| Rect::new(left, percent_top, left + column_width, percent_bottom);
+        let progress = |left| Rect::new(left, progress_top, left + column_width, bottom);
+        let dot_size = scale(5).max(1);
+        let dot_right = if two_columns {
+            secondary_left + column_width
+        } else {
+            width - inset
         };
 
         Self {
             mode,
             window: Rect::new(0, 0, width, height),
-            dot,
-            label,
-            secondary_label,
-            percent,
-            secondary_percent,
-            progress: Rect::new(inset, primary_progress_top, width - inset, primary_bottom),
-            secondary_progress: (row_count == 2).then_some(Rect::new(
-                inset,
-                secondary_progress_top,
-                width - inset,
-                secondary_bottom,
+            dot: (mode != TaskbarLayoutMode::Minimal).then_some(Rect::new(
+                dot_right - dot_size,
+                top + scale(3),
+                dot_right,
+                top + scale(3) + dot_size,
             )),
+            label: (mode != TaskbarLayoutMode::Minimal).then_some(label(primary_left)),
+            secondary_label: two_columns.then_some(label(secondary_left)),
+            percent: percent(primary_left),
+            secondary_percent: two_columns.then_some(percent(secondary_left)),
+            progress: progress(primary_left),
+            secondary_progress: two_columns.then_some(progress(secondary_left)),
         }
     }
 }
@@ -408,7 +334,7 @@ mod tests {
     use super::{progress_fill_width, tooltip_text_needs_update, TaskbarLayout};
 
     #[test]
-    fn full_layout_reserves_two_usage_rows() {
+    fn full_layout_reserves_equal_usage_columns() {
         let layout = TaskbarLayout::for_size(208, 48, 96);
 
         let secondary_label = layout
@@ -421,7 +347,8 @@ mod tests {
             .secondary_progress
             .expect("full layout should include a secondary progress bar");
 
-        assert!(layout.progress.bottom <= secondary_progress.top);
+        assert!(layout.progress.right < secondary_progress.left);
+        assert_eq!(layout.progress.top, secondary_progress.top);
         for rect in [
             layout
                 .label
@@ -455,7 +382,7 @@ mod tests {
     }
 
     #[test]
-    fn two_row_layout_stays_inside_the_minimum_taskbar_height_at_supported_dpis() {
+    fn equal_columns_preserve_text_at_the_minimum_taskbar_height_at_supported_dpis() {
         for dpi in [96, 120, 144, 192] {
             let width = crate::windows::widget::logical_to_physical(208, dpi);
             let height = crate::windows::widget::logical_to_physical(36, dpi);
@@ -466,7 +393,19 @@ mod tests {
 
             assert!(layout.progress.is_inside(layout.window));
             assert!(secondary_progress.is_inside(layout.window));
-            assert!(layout.progress.bottom <= secondary_progress.top);
+            assert!(layout.progress.right < secondary_progress.left);
+            assert_eq!(layout.progress.top, secondary_progress.top);
+            assert_eq!(layout.progress.width(), secondary_progress.width());
+            assert_eq!(layout.progress.height(), secondary_progress.height());
+            assert!(layout.percent.bottom <= layout.progress.top);
+            assert!(
+                layout.percent.height() >= crate::windows::widget::logical_to_physical(10, dpi)
+            );
+            let secondary_percent = layout.secondary_percent.expect("secondary percent");
+            assert!(secondary_percent.bottom <= secondary_progress.top);
+            assert!(
+                secondary_percent.height() >= crate::windows::widget::logical_to_physical(10, dpi)
+            );
         }
     }
 
