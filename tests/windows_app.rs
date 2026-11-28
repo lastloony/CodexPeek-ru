@@ -2049,7 +2049,8 @@ fn taskbar_layout_hides_details_as_space_decreases() {
 
     let compact = TaskbarLayout::for_size(100, 48, 96);
     assert!(compact.dot.is_some());
-    assert!(compact.label.is_none());
+    assert!(compact.label.is_some());
+    assert!(compact.secondary_label.is_some());
 
     let minimal = TaskbarLayout::for_size(99, 48, 96);
     assert!(minimal.dot.is_none());

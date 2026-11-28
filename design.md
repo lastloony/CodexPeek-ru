@@ -9,6 +9,38 @@
 이후 구현의 기준은 루트 소스와 이 문서다. 비교용 `target/` 파일은 로컬 생성물이므로
 이 문서를 자체적으로 읽고 구현할 수 있어야 한다. 릴리스 자동 검사와 수동 검증 범위는 구분한다.
 
+## Taskbar widget revision — 2026-11-28
+
+The taskbar and floating widget use two equal columns instead of stacked rows. Each column
+groups its period label, large percentage and full-width allowance track. Numbers share a
+baseline, font, weight and color; tracks share their width and height. A quiet central divider
+separates the windows. The common pace/error indicator sits in the outside top corner.
+
+```text
+ 5 ч               7 д           ●
+ 57%               38%
+ ━━━━━────          ━━━──────
+```
+
+- Keep the existing 208 DIP footprint. From 100 DIP, show both columns and period labels;
+  below 100 DIP, show the primary percentage and track. A missing primary promotes the secondary.
+- Use Segoe UI Variable, regular 9–10 DIP period labels and regular percentages up to 18 DIP.
+  Measure actual GDI glyph bounds, including `100%`, and reduce both values together to fit.
+- At 36–41 DIP height, tighten spacing and use 3 DIP tracks; at 42 DIP and above use 4 DIP.
+- Dark tokens: surface `#242424`, label `#BDBDBD`, value `#FFFFFF`, track `#565656`.
+  Light tokens: surface `#F3F3F3`, label `#606060`, value `#1A1A1A`, track `#CCCCCC`.
+  Healthy tracks use the Windows DWM accent, with native blue defaults if that API fails.
+  Warning/critical usage stays amber/red; the separate pace indicator retains its meaning.
+  Windows theme and colorization messages refresh the surface without restarting.
+- On the taskbar, leave the background transparent (1/255 alpha for hit testing, up to 16/255
+  on hover). The actual Windows panel supplies its color, gradient and transparency; never
+  sample the desktop or paint an imitation gradient. Numbers and tracks remain opaque.
+  Only the detached widget uses a neutral surface (248/255 opacity, 255 on hover), with its
+  profile header above the body. Use 6 DIP outer corners and no grain.
+- Preserve hover details, menus, dragging, accessibility, polling and taskbar recovery behavior.
+  Mirror columns and fill direction for RTL. Loading shows a neutral placeholder; refresh errors
+  preserve the last values and add the common error indicator.
+
 ## 1. 제품의 역할과 디자인 원칙
 
 **“어느 사용량 창에 얼마가 남았고, 언제 초기화되는지 같은 자리에서 확인한다.”**

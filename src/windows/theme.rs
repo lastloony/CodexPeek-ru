@@ -31,6 +31,20 @@ fn light_theme_from_registry_value(value: Option<u32>) -> bool {
     value.is_some_and(|value| value != 0)
 }
 
+/// DWM의 현재 Windows 강조색을 GDI COLORREF 순서로 반환하며 실패하면 기본 테마색을 유지합니다.
+pub(crate) fn system_accent_color() -> Option<u32> {
+    let mut color = 0_u32;
+    let mut opaque = windows::core::BOOL::default();
+    // SAFETY: 두 출력 포인터는 호출 동안 유효한 지역 변수입니다.
+    unsafe { windows::Win32::Graphics::Dwm::DwmGetColorizationColor(&mut color, &mut opaque) }
+        .ok()
+        .map(|()| colorref_from_argb(color))
+}
+
+fn colorref_from_argb(argb: u32) -> u32 {
+    ((argb & 0xff) << 16) | (argb & 0x0000_ff00) | ((argb >> 16) & 0xff)
+}
+
 #[cfg(test)]
 mod tests {
     use super::light_theme_from_registry_value;
@@ -40,5 +54,11 @@ mod tests {
         assert!(!light_theme_from_registry_value(None));
         assert!(!light_theme_from_registry_value(Some(0)));
         assert!(light_theme_from_registry_value(Some(1)));
+    }
+
+    #[test]
+    fn windows_accent_discards_alpha_and_converts_argb_to_colorref() {
+        assert_eq!(super::colorref_from_argb(0xcc00_78d4), 0x00d4_7800);
+        assert_eq!(super::colorref_from_argb(0xff12_3456), 0x0056_3412);
     }
 }
