@@ -1691,6 +1691,7 @@ unsafe fn paint_taskbar_widget(
         view,
         palette,
         rtl,
+        attached_to_taskbar,
     );
     if let (Some(header), Some(label)) =
         (surface.profile_header, profile_header_text(view, surface))
@@ -1861,6 +1862,7 @@ unsafe fn paint_compact_taskbar_content(
     view: &WidgetViewModel,
     palette: TaskbarPalette,
     rtl: bool,
+    attached_to_taskbar: bool,
 ) {
     let width = client.right - client.left;
     let height = client.bottom - client.top;
@@ -1985,10 +1987,19 @@ unsafe fn paint_compact_taskbar_content(
         .enumerate()
     {
         if let (Some(row), Some(label_rect)) = (row, label_rect) {
+            let countdown_label = row
+                .reset_countdown
+                .as_ref()
+                .filter(|_| attached_to_taskbar)
+                .map(|countdown| format!("{} · {countdown}", row.label));
+            let label = countdown_label
+                .as_deref()
+                .filter(|label| taskbar_label_fits(dc, label_font, label_rect, label))
+                .unwrap_or(&row.label);
             paint_taskbar_text(
                 dc,
                 positioned(label_rect),
-                &row.label,
+                label,
                 label_font,
                 alignment | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
                 COLORREF(palette.label),
@@ -2061,6 +2072,16 @@ unsafe fn paint_compact_taskbar_content(
     }
     let _ = DeleteObject(percent_font);
     let _ = DeleteObject(label_font);
+}
+
+/// Measures a label in its rendering font so narrow slots retain the complete period label.
+unsafe fn taskbar_label_fits(dc: HDC, font: HGDIOBJ, rect: Rect, label: &str) -> bool {
+    let previous = SelectObject(dc, font);
+    let text: Vec<u16> = label.encode_utf16().collect();
+    let mut extent = SIZE::default();
+    let measured = windows::Win32::Graphics::Gdi::GetTextExtentPoint32W(dc, &text, &mut extent);
+    SelectObject(dc, previous);
+    measured.as_bool() && extent.cx <= rect.width()
 }
 
 fn taskbar_text_size(height: i32, dpi: u32, compact: bool) -> i32 {
@@ -2439,8 +2460,17 @@ where
     F: FnMut(UpdateChoice, &crate::AvailableUpdate) -> io::Result<()>,
 {
     if let UpdateCheckNotice::Available(update) = notice {
-        let message = localized_text(LocalizationKey::UpdateInstallPrompt, language)
+        let mut message = localized_text(LocalizationKey::UpdateInstallPrompt, language)
             .replace("{version}", &update.version.to_string());
+        if let Some(notes) = &update.release_notes {
+            message.push_str("\r\n\r\n");
+            message.push_str(localized_text(
+                LocalizationKey::UpdateReleaseNotes,
+                language,
+            ));
+            message.push_str("\r\n");
+            message.push_str(notes);
+        }
         let choice = presenter.present_update_choice(
             owner,
             &message,
@@ -2680,6 +2710,7 @@ mod tests {
         let update = UpdateCheckNotice::Available(AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: Some("• Added a countdown\r\n• Fixed clipping".to_owned()),
         });
         let mut presenter = RecordingNativeMessagePresenter {
             messages: Vec::new(),
@@ -2705,6 +2736,7 @@ mod tests {
         assert_eq!(presenter.messages.len(), 1);
         assert_eq!(presenter.messages[0].owner(), owner);
         let PresentedNativeMessage::UpdateChoice {
+            message,
             install_label,
             skip_label,
             rtl,
@@ -2715,6 +2747,7 @@ mod tests {
         };
         assert_eq!(install_label, "Update now");
         assert_eq!(skip_label, "Skip this version");
+        assert!(message.contains("What's new\r\n• Added a countdown\r\n• Fixed clipping"));
         assert!(!rtl);
 
         presenter.messages.clear();
@@ -2739,6 +2772,7 @@ mod tests {
         let update = UpdateCheckNotice::Available(AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: None,
         });
         let mut presenter = RecordingNativeMessagePresenter {
             messages: Vec::new(),
@@ -3003,6 +3037,7 @@ mod tests {
                                     &view,
                                     palette,
                                     false,
+                                    true,
                                 );
                                 for (rect, percent) in [
                                     (layout.progress, 57.0),
@@ -3116,6 +3151,7 @@ mod tests {
                                 &view,
                                 taskbar_palette(light),
                                 scenario == "rtl",
+                                true,
                             );
                         }
                     },
@@ -3157,6 +3193,7 @@ mod tests {
                             &view,
                             palette,
                             false,
+                            attached,
                         );
                         if let (Some(header), Some(label)) = (
                             layout.profile_header,

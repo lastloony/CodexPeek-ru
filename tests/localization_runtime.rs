@@ -114,6 +114,7 @@ fn every_required_localization_key_has_nonempty_text_for_every_language() {
         LocalizationKey::UpdateVerificationFailed,
         LocalizationKey::UpdateInstallFailed,
         LocalizationKey::UpdateUnofficialBuildWarning,
+        LocalizationKey::UpdateReleaseNotes,
     ];
     let required_languages = [
         Language::Korean,
@@ -131,7 +132,7 @@ fn every_required_localization_key_has_nonempty_text_for_every_language() {
         Language::Russian,
     ];
 
-    assert_eq!(LocalizationKey::ALL.len(), 111);
+    assert_eq!(LocalizationKey::ALL.len(), 112);
     assert_eq!(LocalizationKey::ALL.len(), required_keys.len());
     for required_key in required_keys {
         assert!(LocalizationKey::ALL.contains(&required_key));

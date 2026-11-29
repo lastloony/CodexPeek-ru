@@ -19,7 +19,8 @@ It shows the primary and secondary rate-limit windows in the taskbar, a floating
 - Places both windows side by side with equally sized numbers and tracks that follow the Windows
   theme and accent. The taskbar background is transparent, revealing the real panel color,
   gradient and effects; the detached widget keeps a neutral surface. Usage warnings retain
-  amber/red. Below 100 DIP width, the widget shows a single window.
+  amber/red. Each window shows a countdown to its reset on the taskbar when it fits. Below 100 DIP
+  width, the widget shows a single window.
 - Shows up to 14 days of daily token usage as vertical bars when you hover the widget.
   Dates follow their bars; zero-token days show only the baseline.
 - Estimates when each window may be exhausted from recent successful observations and shows the
@@ -218,7 +219,7 @@ Release builds of CodexPeek-ru check the [fork's GitHub releases](https://github
 at startup. Use **Check for updates** in the tray for an immediate check. While running, the app
 checks again every 24 hours and retries failed checks after
 15 minutes, including when the widget is hidden. If one is available, CodexPeek opens normally
-before asking whether to update.
+before asking whether to update. The dialog includes a preview of the release notes when available.
 Choosing **Skip this version** suppresses that prompt for the same release; a later release is
 offered again. Choosing **Update now** downloads the release's raw Windows x64 executable and
 `SHA256SUMS.txt`, verifies the executable's SHA-256, replaces the executable at its current path,

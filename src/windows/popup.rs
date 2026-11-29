@@ -268,6 +268,7 @@ pub(crate) mod tests {
             display_percent,
             percent_text: format!("{display_percent:.0}%"),
             reset_text: reset_text.to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Stable,
             forecast,
         }
@@ -332,6 +333,7 @@ pub(crate) mod tests {
             "11.08.2026 (вт) 15:00",
             ForecastView::Hidden,
         ));
+        view.primary.as_mut().unwrap().reset_countdown = Some("2 ч 14 мин".to_owned());
         view.secondary = Some(row(
             "7 д",
             34.4,
@@ -341,6 +343,7 @@ pub(crate) mod tests {
                 line: "К моменту сброса останется около 52%".to_owned(),
             },
         ));
+        view.secondary.as_mut().unwrap().reset_countdown = Some("6 д 23 ч".to_owned());
         view.status = "Обновление данных".to_owned();
         view.last_success = "Данные получены 120 с назад".to_owned();
         view.consumption_pace.summary = "Темп расхода: низкий".to_owned();
