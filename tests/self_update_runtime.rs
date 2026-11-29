@@ -132,6 +132,7 @@ fn release_fixture(executable: &[u8]) -> (FakeHttpClient, AvailableUpdate) {
         AvailableUpdate {
             version,
             release_url: release_url.to_string(),
+            release_notes: None,
         },
     )
 }

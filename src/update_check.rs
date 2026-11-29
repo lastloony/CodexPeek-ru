@@ -11,6 +11,8 @@ use ureq::tls::{TlsConfig, TlsProvider};
 pub(crate) const CHECK_INTERVAL: Duration = Duration::from_secs(24 * 60 * 60);
 const USER_AGENT: &str = "CodexUsageMonitor/0.1 update-check";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_RELEASE_NOTE_LINES: usize = 10;
+const MAX_RELEASE_NOTE_LINE_CHARS: usize = 100;
 
 /// This is the limited HTTP response information.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,12 +102,14 @@ pub struct AvailableUpdate {
     pub version: Version,
     /// The HTTPS release page on GitHub.
     pub release_url: String,
+    /// A bounded plain-text preview of the release notes for the update dialog.
+    pub release_notes: Option<String>,
 }
 
 /// The result to be displayed to the user once manual update checking is complete.
 ///
-/// `Available` contains only the exact, verified GitHub tag URL. Automatic checks do not produce
-/// this notice unless the user explicitly joined the check in progress.
+/// `Available` contains the verified GitHub tag URL and an optional release notes preview.
+/// Automatic checks suppress the prompt when the user has skipped that exact version.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UpdateCheckNotice {
     /// The currently running version is the latest.
@@ -518,6 +522,7 @@ impl UpdateChecker {
         Ok(Some(AvailableUpdate {
             version,
             release_url: release.html_url,
+            release_notes: release.body.as_deref().and_then(release_notes_preview),
         }))
     }
 
@@ -535,6 +540,57 @@ impl UpdateChecker {
 struct ReleaseDto {
     tag_name: String,
     html_url: String,
+    body: Option<String>,
+}
+
+fn release_notes_preview(body: &str) -> Option<String> {
+    let mut lines = body
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("```"))
+        .filter_map(|line| {
+            let line = line.trim_start_matches('#').trim_start();
+            let line =
+                if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+                    format!("• {item}")
+                } else {
+                    line.to_owned()
+                };
+            let plain_text = markdown_link_labels(&line);
+            let mut chars = plain_text.chars().filter(|ch| {
+                !ch.is_control() && !matches!(ch, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+            });
+            let mut preview: String = chars.by_ref().take(MAX_RELEASE_NOTE_LINE_CHARS).collect();
+            if chars.next().is_some() {
+                preview.push('…');
+            }
+            (!preview.trim().is_empty()).then_some(preview)
+        });
+    let mut preview = lines
+        .by_ref()
+        .take(MAX_RELEASE_NOTE_LINES)
+        .collect::<Vec<_>>();
+    if lines.next().is_some() {
+        preview.push("…".to_owned());
+    }
+    (!preview.is_empty()).then(|| preview.join("\r\n"))
+}
+
+fn markdown_link_labels(mut line: &str) -> String {
+    let mut text = String::new();
+    while let Some(start) = line.find('[') {
+        let Some((label, target)) = line[start + 1..].split_once("](") else {
+            break;
+        };
+        let Some((_, rest)) = target.split_once(')') else {
+            break;
+        };
+        text.push_str(&line[..start]);
+        text.push_str(label);
+        line = rest;
+    }
+    text.push_str(line);
+    text
 }
 
 fn parse_repository(value: &str) -> Option<(String, String)> {

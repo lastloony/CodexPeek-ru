@@ -276,6 +276,8 @@ pub enum LocalizationKey {
     UpdateInstallFailed,
     /// Message explaining automatic update restrictions for unofficial builds.
     UpdateUnofficialBuildWarning,
+    /// Heading above the available release notes.
+    UpdateReleaseNotes,
 }
 
 impl LocalizationKey {
@@ -392,6 +394,7 @@ impl LocalizationKey {
         Self::UpdateVerificationFailed,
         Self::UpdateInstallFailed,
         Self::UpdateUnofficialBuildWarning,
+        Self::UpdateReleaseNotes,
     ];
 
     const fn index(self) -> usize {
@@ -507,11 +510,12 @@ impl LocalizationKey {
             Self::UpdateVerificationFailed => 108,
             Self::UpdateInstallFailed => 109,
             Self::UpdateUnofficialBuildWarning => 110,
+            Self::UpdateReleaseNotes => 111,
         }
     }
 }
 
-const LOCALIZATION_KEY_COUNT: usize = 111;
+const LOCALIZATION_KEY_COUNT: usize = 112;
 
 const KOREAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "자동 갱신 중",
@@ -625,6 +629,7 @@ const KOREAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "다운로드한 업데이트를 확인할 수 없어 설치하지 않았습니다. GitHub 릴리스 페이지에서 직접 업데이트하세요.",
     "업데이트를 설치하지 못했습니다. CodexPeek를 종료한 뒤 다시 시도하거나 GitHub 릴리스 페이지에서 직접 업데이트하세요.",
     "이 CodexPeek 실행 파일은 공식 GitHub 릴리스 빌드가 아닙니다.\n\n자동 업데이트가 비활성화되었습니다. 공식 릴리스로 교체하면 직접 수정해 빌드한 내용은 포함되지 않습니다. 업데이트하려면 소스를 다시 받아 빌드하거나 공식 릴리스를 수동으로 설치하세요.",
+    "변경 사항",
 ];
 
 const ENGLISH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -739,6 +744,7 @@ const ENGLISH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "The downloaded update could not be verified, so it was not installed. Update manually from the GitHub release page.",
     "The update could not be installed. Close CodexPeek and try again, or update manually from the GitHub release page.",
     "This CodexPeek executable is not an official GitHub release build.\n\nAutomatic updates are disabled. Replacing it with an official release will not include locally built changes. To update, pull and rebuild the source or install an official release manually.",
+    "What's new",
 ];
 
 const SPANISH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -853,6 +859,7 @@ const SPANISH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "No se pudo verificar la actualización descargada, por lo que no se instaló. Actualiza manualmente desde la página de versiones de GitHub.",
     "No se pudo instalar la actualización. Cierra CodexPeek e inténtalo de nuevo, o actualiza manualmente desde la página de versiones de GitHub.",
     "Este ejecutable de CodexPeek no es una compilación oficial de GitHub.\n\nLas actualizaciones automáticas están desactivadas. Al reemplazarlo por una versión oficial no se incluirán los cambios compilados localmente. Para actualizar, descarga y recompila el código fuente o instala manualmente una versión oficial.",
+    "Novedades",
 ];
 
 const PORTUGUESE_BRAZIL_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -967,6 +974,7 @@ const PORTUGUESE_BRAZIL_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "Não foi possível verificar a atualização baixada, então ela não foi instalada. Atualize manualmente pela página de lançamentos do GitHub.",
     "Não foi possível instalar a atualização. Feche o CodexPeek e tente novamente ou atualize manualmente pela página de lançamentos do GitHub.",
     "Este executável do CodexPeek não é uma compilação oficial do GitHub.\n\nAs atualizações automáticas estão desativadas. A substituição por uma versão oficial não incluirá alterações compiladas localmente. Para atualizar, baixe e compile novamente o código-fonte ou instale uma versão oficial manualmente.",
+    "Novidades",
 ];
 
 const INDONESIAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1081,6 +1089,7 @@ const INDONESIAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "Pembaruan yang diunduh tidak dapat diverifikasi sehingga tidak diinstal. Perbarui secara manual dari halaman rilis GitHub.",
     "Pembaruan tidak dapat diinstal. Tutup CodexPeek lalu coba lagi, atau perbarui secara manual dari halaman rilis GitHub.",
     "Executable CodexPeek ini bukan build rilis GitHub resmi.\n\nPembaruan otomatis dinonaktifkan. Menggantinya dengan rilis resmi tidak akan menyertakan perubahan yang dibuat dalam build lokal. Untuk memperbarui, tarik dan build ulang kode sumber atau instal rilis resmi secara manual.",
+    "Yang baru",
 ];
 
 const JAPANESE_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1195,6 +1204,7 @@ const JAPANESE_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "ダウンロードした更新を確認できなかったため、インストールしませんでした。GitHub のリリースページから手動で更新してください。",
     "更新をインストールできませんでした。CodexPeek を終了してもう一度試すか、GitHub のリリースページから手動で更新してください。",
     "この CodexPeek 実行ファイルは、GitHub の公式リリースビルドではありません。\n\n自動更新は無効です。公式リリースに置き換えると、ローカルでビルドした変更は含まれません。更新するには、ソースを取得して再ビルドするか、公式リリースを手動でインストールしてください。",
+    "変更内容",
 ];
 
 const HINDI_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1309,6 +1319,7 @@ const HINDI_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "डाउनलोड किए गए अपडेट को सत्यापित नहीं किया जा सका, इसलिए उसे इंस्टॉल नहीं किया गया। GitHub रिलीज़ पेज से मैन्युअल रूप से अपडेट करें।",
     "अपडेट इंस्टॉल नहीं किया जा सका। CodexPeek बंद करके फिर प्रयास करें, या GitHub रिलीज़ पेज से मैन्युअल रूप से अपडेट करें।",
     "यह CodexPeek निष्पादन योग्य फ़ाइल आधिकारिक GitHub रिलीज़ बिल्ड नहीं है।\n\nस्वचालित अपडेट अक्षम हैं। इसे आधिकारिक रिलीज़ से बदलने पर स्थानीय रूप से बनाए गए बदलाव शामिल नहीं होंगे। अपडेट करने के लिए स्रोत खींचकर फिर से बिल्ड करें या आधिकारिक रिलीज़ मैन्युअल रूप से इंस्टॉल करें।",
+    "नया क्या है",
 ];
 
 const GERMAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1423,6 +1434,7 @@ const GERMAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "Das heruntergeladene Update konnte nicht überprüft werden und wurde daher nicht installiert. Aktualisiere manuell über die GitHub-Release-Seite.",
     "Das Update konnte nicht installiert werden. Beende CodexPeek und versuche es erneut oder aktualisiere manuell über die GitHub-Release-Seite.",
     "Diese CodexPeek-Datei ist kein offizieller GitHub-Release-Build.\n\nAutomatische Updates sind deaktiviert. Beim Ersetzen durch ein offizielles Release werden lokal erstellte Änderungen nicht übernommen. Aktualisiere den Quellcode und erstelle ihn neu oder installiere ein offizielles Release manuell.",
+    "Neuerungen",
 ];
 
 const FRENCH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1537,6 +1549,7 @@ const FRENCH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "La mise à jour téléchargée n’a pas pu être vérifiée et n’a donc pas été installée. Effectuez la mise à jour manuellement depuis la page des versions GitHub.",
     "Impossible d’installer la mise à jour. Fermez CodexPeek et réessayez, ou effectuez la mise à jour manuellement depuis la page des versions GitHub.",
     "Cet exécutable CodexPeek n’est pas une version officielle publiée sur GitHub.\n\nLes mises à jour automatiques sont désactivées. Le remplacer par une version officielle n’inclura pas les modifications compilées localement. Pour mettre à jour, récupérez et recompilez le code source ou installez manuellement une version officielle.",
+    "Nouveautés",
 ];
 
 const VIETNAMESE_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1651,6 +1664,7 @@ const VIETNAMESE_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "Không thể xác minh bản cập nhật đã tải xuống nên bản cập nhật chưa được cài đặt. Hãy cập nhật thủ công từ trang phát hành GitHub.",
     "Không thể cài đặt bản cập nhật. Hãy đóng CodexPeek rồi thử lại, hoặc cập nhật thủ công từ trang phát hành GitHub.",
     "Tệp thực thi CodexPeek này không phải là bản dựng phát hành GitHub chính thức.\n\nCập nhật tự động đã bị tắt. Việc thay thế bằng bản phát hành chính thức sẽ không bao gồm các thay đổi được dựng cục bộ. Để cập nhật, hãy kéo và dựng lại mã nguồn hoặc cài đặt thủ công bản phát hành chính thức.",
+    "Có gì mới",
 ];
 
 const TURKISH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1765,6 +1779,7 @@ const TURKISH_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "İndirilen güncelleme doğrulanamadığı için yüklenmedi. GitHub sürüm sayfasından elle güncelleyin.",
     "Güncelleme yüklenemedi. CodexPeek’i kapatıp yeniden deneyin veya GitHub sürüm sayfasından elle güncelleyin.",
     "Bu CodexPeek yürütülebilir dosyası resmi bir GitHub sürüm derlemesi değildir.\n\nOtomatik güncellemeler devre dışıdır. Resmi sürümle değiştirilirse yerel olarak derlenen değişiklikler korunmaz. Güncellemek için kaynak kodu çekip yeniden derleyin veya resmi sürümü elle yükleyin.",
+    "Yenilikler",
 ];
 
 const ARABIC_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1879,6 +1894,7 @@ const ARABIC_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "تعذر التحقق من التحديث الذي تم تنزيله، لذلك لم يتم تثبيته. حدّث يدويًا من صفحة الإصدارات على GitHub.",
     "تعذر تثبيت التحديث. أغلق CodexPeek وحاول مرة أخرى، أو حدّث يدويًا من صفحة الإصدارات على GitHub.",
     "ملف CodexPeek التنفيذي هذا ليس إصدارًا رسميًا منشورًا على GitHub.\n\nالتحديثات التلقائية معطلة. استبداله بإصدار رسمي لن يتضمن التغييرات المبنية محليًا. للتحديث، اسحب المصدر وأعد بناءه أو ثبّت إصدارًا رسميًا يدويًا.",
+    "ما الجديد",
 ];
 
 const RUSSIAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
@@ -1993,6 +2009,7 @@ const RUSSIAN_TEXT: [&str; LOCALIZATION_KEY_COUNT] = [
     "Не удалось проверить скачанное обновление. Установите обновление вручную со страницы релиза на GitHub.",
     "Не удалось установить обновление. Закройте CodexPeek и повторите попытку или обновитесь вручную со страницы релиза на GitHub.",
     "Это локальная сборка CodexPeek.\n\nАвтоматические обновления отключены. При установке официальной версии локальные изменения будут потеряны. Чтобы обновиться, загрузите исходный код и соберите программу заново или установите официальный релиз вручную.",
+    "Что нового",
 ];
 
 /// Return the static UI text for the given key and language.

@@ -218,7 +218,7 @@ Release builds of CodexPeek-ru check the [fork's GitHub releases](https://github
 at startup. Use **Check for updates** in the tray for an immediate check. While running, the app
 checks again every 24 hours and retries failed checks after
 15 minutes, including when the widget is hidden. If one is available, CodexPeek opens normally
-before asking whether to update.
+before asking whether to update. The dialog includes a preview of the release notes when available.
 Choosing **Skip this version** suppresses that prompt for the same release; a later release is
 offered again. Choosing **Update now** downloads the release's raw Windows x64 executable and
 `SHA256SUMS.txt`, verifies the executable's SHA-256, replaces the executable at its current path,

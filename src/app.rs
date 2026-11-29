@@ -3426,6 +3426,7 @@ mod tests {
         let update = AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: None,
         };
         runtime
             .update_presentation
@@ -3458,6 +3459,7 @@ mod tests {
         let update = AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: None,
         };
         runtime
             .update_presentation
@@ -3518,6 +3520,7 @@ mod tests {
         let update = AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: None,
         };
         runtime
             .update_presentation

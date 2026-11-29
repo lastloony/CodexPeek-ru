@@ -2439,8 +2439,17 @@ where
     F: FnMut(UpdateChoice, &crate::AvailableUpdate) -> io::Result<()>,
 {
     if let UpdateCheckNotice::Available(update) = notice {
-        let message = localized_text(LocalizationKey::UpdateInstallPrompt, language)
+        let mut message = localized_text(LocalizationKey::UpdateInstallPrompt, language)
             .replace("{version}", &update.version.to_string());
+        if let Some(notes) = &update.release_notes {
+            message.push_str("\r\n\r\n");
+            message.push_str(localized_text(
+                LocalizationKey::UpdateReleaseNotes,
+                language,
+            ));
+            message.push_str("\r\n");
+            message.push_str(notes);
+        }
         let choice = presenter.present_update_choice(
             owner,
             &message,
@@ -2680,6 +2689,7 @@ mod tests {
         let update = UpdateCheckNotice::Available(AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: Some("• Added a countdown\r\n• Fixed clipping".to_owned()),
         });
         let mut presenter = RecordingNativeMessagePresenter {
             messages: Vec::new(),
@@ -2705,6 +2715,7 @@ mod tests {
         assert_eq!(presenter.messages.len(), 1);
         assert_eq!(presenter.messages[0].owner(), owner);
         let PresentedNativeMessage::UpdateChoice {
+            message,
             install_label,
             skip_label,
             rtl,
@@ -2715,6 +2726,7 @@ mod tests {
         };
         assert_eq!(install_label, "Update now");
         assert_eq!(skip_label, "Skip this version");
+        assert!(message.contains("What's new\r\n• Added a countdown\r\n• Fixed clipping"));
         assert!(!rtl);
 
         presenter.messages.clear();
@@ -2739,6 +2751,7 @@ mod tests {
         let update = UpdateCheckNotice::Available(AvailableUpdate {
             version: semver::Version::parse("2.0.0").unwrap(),
             release_url: "https://github.com/owner/repo/releases/tag/v2.0.0".to_owned(),
+            release_notes: None,
         });
         let mut presenter = RecordingNativeMessagePresenter {
             messages: Vec::new(),

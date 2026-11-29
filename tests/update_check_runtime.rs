@@ -22,6 +22,7 @@ fn available_update(version: &str) -> AvailableUpdate {
     AvailableUpdate {
         version: Version::parse(version).unwrap(),
         release_url: format!("https://github.com/owner/repo/releases/tag/v{version}"),
+        release_notes: None,
     }
 }
 
@@ -447,7 +448,7 @@ fn due_check_uses_the_expected_github_request_and_reports_newer_release() {
         UpdateChecker::new("1.0.0", Some("https://github.com/owner/repo.git"), 1024).unwrap();
     let client = FakeClient::new(HttpResponse {
         status: 200,
-        body: br#"{"tag_name":"v1.2.0","html_url":"https://github.com/owner/repo/releases/tag/v1.2.0"}"#
+        body: br###"{"tag_name":"v1.2.0","html_url":"https://github.com/owner/repo/releases/tag/v1.2.0","body":"## Changes\n\n* [Added a countdown](https://github.com/owner/repo/pull/1)\n- Fixed clipping"}"###
             .to_vec(),
     });
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(100_000);
@@ -455,6 +456,10 @@ fn due_check_uses_the_expected_github_request_and_reports_newer_release() {
     let update = checker.check_if_due(&client, None, now).unwrap().unwrap();
 
     assert_eq!(update.version.to_string(), "1.2.0");
+    assert_eq!(
+        update.release_notes.as_deref(),
+        Some("Changes\r\n• Added a countdown\r\n• Fixed clipping"),
+    );
     assert_eq!(
         update.release_url,
         "https://github.com/owner/repo/releases/tag/v1.2.0"
