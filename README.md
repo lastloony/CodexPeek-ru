@@ -7,9 +7,9 @@ CodexPeek показывает, сколько лимита Codex использ
 
 [Скачать русскую сборку для Windows x64](https://github.com/lastloony/CodexPeek-ru/releases/latest)
 
-![Виджет CodexPeek на панели задач](docs/images/taskbar-widget-en.png)
+![Виджет CodexPeek на панели задач со счётчиками сброса 5 ч и 7 д](docs/images/taskbar-widget-ru.png)
 
-![Контекстное меню CodexPeek и выбор профиля](docs/images/context-menu-en.png)
+![Контекстное меню CodexPeek и выбор профиля](docs/images/context-menu-ru.png)
 
 ## Возможности
 
@@ -57,6 +57,8 @@ Get-FileHash -Algorithm SHA256 .\CodexPeek-Setup-v0.4.10-x64.exe
 ## Обновления
 
 Релизные сборки проверяют [релизы CodexPeek-ru](https://github.com/lastloony/CodexPeek-ru/releases) при запуске и каждые 24 часа. Чтобы проверить вручную, выберите **Проверить обновления** в трее. В диалоге установки отображается краткий список изменений из релиза. После подтверждения приложение скачивает EXE для Windows x64, сверяет SHA-256 и перезапускается с новой версией.
+
+![Окно обновления CodexPeek с разделом «Что нового»](docs/images/update-dialog-ru.png)
 
 Для перехода с v0.4.9 на этот канал установите v0.4.10 вручную. Сборки из исходников обновляются вручную.
 
