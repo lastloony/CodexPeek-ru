@@ -102,6 +102,7 @@ fn taskbar_view(
             display_percent: used_percent,
             percent_text: format!("{used_percent:.0}%"),
             reset_text: "tomorrow".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Danger,
             forecast: ForecastView::Hidden,
         }),
@@ -1985,6 +1986,7 @@ fn taskbar_weekly_row_prefers_secondary_and_falls_back_to_primary() {
         display_percent: 20.0,
         percent_text: "20%".to_owned(),
         reset_text: "2시간".to_owned(),
+        reset_countdown: None,
         level: codex_usage_monitor::UsageLevel::Stable,
         forecast: codex_usage_monitor::windows::ForecastView::Hidden,
     };
@@ -1994,6 +1996,7 @@ fn taskbar_weekly_row_prefers_secondary_and_falls_back_to_primary() {
         display_percent: 80.0,
         percent_text: "80%".to_owned(),
         reset_text: "3일".to_owned(),
+        reset_countdown: None,
         level: codex_usage_monitor::UsageLevel::Caution,
         forecast: codex_usage_monitor::windows::ForecastView::Hidden,
     };

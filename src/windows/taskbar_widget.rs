@@ -417,6 +417,7 @@ mod tests {
             display_percent: 10.0,
             percent_text: "10%".to_owned(),
             reset_text: "later".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Stable,
             forecast: super::super::ForecastView::Hidden,
         };
@@ -426,6 +427,7 @@ mod tests {
             display_percent: 20.0,
             percent_text: "20%".to_owned(),
             reset_text: "tomorrow".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Stable,
             forecast: super::super::ForecastView::Hidden,
         };

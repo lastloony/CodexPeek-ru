@@ -19,7 +19,8 @@ It shows the primary and secondary rate-limit windows in the taskbar, a floating
 - Places both windows side by side with equally sized numbers and tracks that follow the Windows
   theme and accent. The taskbar background is transparent, revealing the real panel color,
   gradient and effects; the detached widget keeps a neutral surface. Usage warnings retain
-  amber/red. Below 100 DIP width, the widget shows a single window.
+  amber/red. Each window shows a countdown to its reset on the taskbar when it fits. Below 100 DIP
+  width, the widget shows a single window.
 - Shows up to 14 days of daily token usage as vertical bars when you hover the widget.
   Dates follow their bars; zero-token days show only the baseline.
 - Estimates when each window may be exhausted from recent successful observations and shows the

@@ -1079,6 +1079,7 @@ impl UiBackend for AppRuntime {
                     window,
                     language,
                     settings.show_remaining_percent,
+                    now,
                     primary_forecast.clone(),
                 )
             });
@@ -1091,6 +1092,7 @@ impl UiBackend for AppRuntime {
                     window,
                     language,
                     settings.show_remaining_percent,
+                    now,
                     secondary_forecast.clone(),
                 )
             });
@@ -1660,6 +1662,7 @@ fn row_view_with_reset_time(
         language,
         show_remaining,
         reset_time,
+        SystemTime::now(),
         ForecastView::Hidden,
     )
 }
@@ -1668,12 +1671,20 @@ fn row_view_with_forecast(
     window: &UsageWindow,
     language: Language,
     show_remaining: bool,
+    now: SystemTime,
     forecast: ForecastView,
 ) -> UsageRowView {
     let reset_time = window
         .resets_at
         .and_then(|reset_at| local_reset_time(reset_at).ok());
-    row_view_with_reset_time_and_forecast(window, language, show_remaining, reset_time, forecast)
+    row_view_with_reset_time_and_forecast(
+        window,
+        language,
+        show_remaining,
+        reset_time,
+        now,
+        forecast,
+    )
 }
 
 fn row_view_with_reset_time_and_forecast(
@@ -1681,6 +1692,7 @@ fn row_view_with_reset_time_and_forecast(
     language: Language,
     show_remaining: bool,
     reset_time: Option<ResetDateTime>,
+    now: SystemTime,
     forecast: ForecastView,
 ) -> UsageRowView {
     let display_percent = if show_remaining {
@@ -1696,6 +1708,9 @@ fn row_view_with_reset_time_and_forecast(
         reset_text: reset_time
             .map(|value| value.localized_label(language))
             .unwrap_or_else(|| reset_unavailable_label(language).to_owned()),
+        reset_countdown: window
+            .resets_at
+            .map(|_| window.remaining_label(language, now)),
         level: window.level(),
         forecast,
     }
@@ -3558,6 +3573,7 @@ mod tests {
             display_percent: 73.0,
             percent_text: "73%".to_owned(),
             reset_text: "2026-07-27 03:00".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Caution,
             forecast: ForecastView::Hidden,
         };
@@ -3649,6 +3665,7 @@ mod tests {
             display_percent: 8.0,
             percent_text: "8%".to_owned(),
             reset_text: "2026-07-27 (월) 03:00".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Stable,
             forecast: ForecastView::Hidden,
         };
@@ -3673,6 +3690,7 @@ mod tests {
         let english_row = UsageRowView {
             label: "7d".to_owned(),
             reset_text: "2026-07-27 (Mon) 03:00".to_owned(),
+            reset_countdown: None,
             ..korean_row.clone()
         };
         let english = taskbar_copy(
@@ -3715,6 +3733,7 @@ mod tests {
             display_percent: 8.0,
             percent_text: "8%".to_owned(),
             reset_text: "2026-07-27 (Mon) 03:00".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Stable,
             forecast: ForecastView::Hidden,
         };
@@ -3752,6 +3771,7 @@ mod tests {
             display_percent: 125.0,
             percent_text: "125%".to_owned(),
             reset_text: "1d".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Limited,
             forecast: ForecastView::Hidden,
         };
@@ -3780,6 +3800,37 @@ mod tests {
         let remaining_clamped = row_view(&over, Language::English, true);
         assert_eq!(remaining_clamped.percent_text, "0%");
         assert_eq!(remaining_clamped.display_percent, 0.0);
+    }
+
+    #[test]
+    fn usage_row_countdown_reads_the_reset_timestamp_against_the_snapshot_clock() {
+        let now = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000);
+        let reset_at = now + std::time::Duration::from_secs(8_040);
+        let mut window =
+            crate::UsageWindow::new(crate::WindowKind::Primary, 35.0, Some(300), Some(reset_at))
+                .unwrap();
+        let row = |window: &crate::UsageWindow, now| {
+            super::row_view_with_reset_time_and_forecast(
+                window,
+                Language::Russian,
+                false,
+                None,
+                now,
+                ForecastView::Hidden,
+            )
+        };
+        assert_eq!(
+            row(&window, now).reset_countdown.as_deref(),
+            Some("2 ч 14 мин")
+        );
+        assert_eq!(
+            row(&window, now + std::time::Duration::from_secs(60))
+                .reset_countdown
+                .as_deref(),
+            Some("2 ч 13 мин")
+        );
+        window.resets_at = None;
+        assert_eq!(row(&window, now).reset_countdown, None);
     }
 
     #[test]
@@ -4000,6 +4051,7 @@ mod tests {
             display_percent: 20.0,
             percent_text: "20%".to_owned(),
             reset_text: "tomorrow".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Stable,
             forecast: ForecastView::ForecastAvailable {
                 line: "primary estimate".to_owned(),
@@ -4116,6 +4168,7 @@ mod tests {
             display_percent: 50.0,
             percent_text: "50%".to_owned(),
             reset_text: "tomorrow".to_owned(),
+            reset_countdown: None,
             level: UsageLevel::Normal,
             forecast: ForecastView::ForecastAvailable {
                 line: "primary estimate".to_owned(),

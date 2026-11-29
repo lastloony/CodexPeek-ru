@@ -395,6 +395,8 @@ pub struct UsageRowView {
     pub percent_text: String,
     /// Reset message with the date, weekday, and time in the Windows local time zone.
     pub reset_text: String,
+    /// Countdown to the reset, omitted when the service provides no reset timestamp.
+    pub reset_countdown: Option<String>,
     /// Level used to choose a shape independently of color.
     pub level: crate::UsageLevel,
     /// Indicates a depletion forecast state where details are not interpreted and are displayed in
