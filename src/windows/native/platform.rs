@@ -1987,19 +1987,18 @@ unsafe fn paint_compact_taskbar_content(
         .enumerate()
     {
         if let (Some(row), Some(label_rect)) = (row, label_rect) {
-            let countdown_label = row
-                .reset_countdown
-                .as_ref()
-                .filter(|_| attached_to_taskbar)
-                .map(|countdown| format!("{} · {countdown}", row.label));
-            let label = countdown_label
-                .as_deref()
-                .filter(|label| taskbar_label_fits(dc, label_font, label_rect, label))
-                .unwrap_or(&row.label);
+            let countdown = if attached_to_taskbar {
+                row.reset_countdown.as_deref()
+            } else {
+                None
+            };
+            let label = fitting_taskbar_label(&row.label, countdown, |label| {
+                taskbar_label_fits(dc, label_font, label_rect, label)
+            });
             paint_taskbar_text(
                 dc,
                 positioned(label_rect),
-                label,
+                &label,
                 label_font,
                 alignment | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS,
                 COLORREF(palette.label),
@@ -2074,7 +2073,27 @@ unsafe fn paint_compact_taskbar_content(
     let _ = DeleteObject(label_font);
 }
 
-/// Measures a label in its rendering font so narrow slots retain the complete period label.
+/// Prefers the full period and countdown, then the countdown alone if only it fits.
+fn fitting_taskbar_label<'a>(
+    period: &'a str,
+    countdown: Option<&'a str>,
+    mut fits: impl FnMut(&str) -> bool,
+) -> std::borrow::Cow<'a, str> {
+    use std::borrow::Cow;
+
+    if let Some(countdown) = countdown {
+        let combined = format!("{period} · {countdown}");
+        if fits(&combined) {
+            return Cow::Owned(combined);
+        }
+        if fits(countdown) {
+            return Cow::Borrowed(countdown);
+        }
+    }
+    Cow::Borrowed(period)
+}
+
+/// Measures a candidate label in the same font used to draw it.
 unsafe fn taskbar_label_fits(dc: HDC, font: HGDIOBJ, rect: Rect, label: &str) -> bool {
     let previous = SelectObject(dc, font);
     let text: Vec<u16> = label.encode_utf16().collect();
@@ -3119,7 +3138,15 @@ mod tests {
     #[test]
     fn taskbar_redesign_renders_loading_error_and_single_window_states() {
         for light in [false, true] {
-            for scenario in ["ready", "loading", "error", "single", "secondary", "rtl"] {
+            for scenario in [
+                "ready",
+                "loading",
+                "error",
+                "single",
+                "secondary",
+                "rtl",
+                "weekly-hours",
+            ] {
                 let mut view = crate::windows::popup::tests::russian_ready_view();
                 match scenario {
                     "loading" => {
@@ -3130,6 +3157,10 @@ mod tests {
                     "error" => view.data_state = crate::windows::WidgetDataState::Error,
                     "single" => view.secondary = None,
                     "secondary" => view.primary = None,
+                    "weekly-hours" => {
+                        view.secondary.as_mut().unwrap().reset_countdown =
+                            Some("16 ч 45 мин".to_owned());
+                    }
                     _ => {}
                 }
                 crate::windows::test_render::surface(
@@ -3157,6 +3188,47 @@ mod tests {
                     },
                 );
             }
+        }
+    }
+
+    #[test]
+    fn weekly_hours_keep_the_countdown_when_period_and_time_do_not_fit() {
+        let period = "7 д";
+        let countdown = "16 ч 45 мин";
+        let combined = "7 д · 16 ч 45 мин";
+        for dpi in [96, 120, 144, 192] {
+            crate::windows::test_render::surface("weekly-hours-fit", 210, 48, |dc| {
+                // SAFETY: the test owns the DC and deletes its temporary font.
+                unsafe {
+                    let font = super::create_taskbar_font(dpi, 10, super::FW_NORMAL.0 as i32);
+                    let fits = |width, text: &str| {
+                        super::taskbar_label_fits(dc, font, super::Rect::new(0, 0, width, 48), text)
+                    };
+                    let countdown_width = (1..=210).find(|width| fits(*width, countdown)).unwrap();
+                    assert!(!fits(countdown_width, combined));
+                    assert_eq!(
+                        super::fitting_taskbar_label(period, Some(countdown), |text| {
+                            fits(countdown_width, text)
+                        }),
+                        countdown,
+                    );
+                    assert_eq!(
+                        super::fitting_taskbar_label(period, Some(countdown), |text| fits(
+                            210, text
+                        )),
+                        combined,
+                    );
+                    assert_eq!(
+                        super::fitting_taskbar_label(period, Some(countdown), |text| fits(1, text)),
+                        period,
+                    );
+                    assert_eq!(
+                        super::fitting_taskbar_label(period, None, |text| fits(210, text)),
+                        period,
+                    );
+                    let _ = super::DeleteObject(font);
+                }
+            });
         }
     }
 
